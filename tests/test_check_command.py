@@ -98,6 +98,38 @@ class TheCommandAnAgentRunsOnWaking(unittest.TestCase):
         self.assertRegex(status.stdout, r"3d|72h|[2-4]d")
 
 
+class MachineHealthContract(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        (self.root / "state").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def health(self):
+        return subprocess.run([*ALB, "--health", "--json", "--root", str(self.root)],
+                              capture_output=True, text=True)
+
+    def test_fresh_heartbeat_is_installed_with_an_age(self):
+        (self.root / "state" / "health.json").write_text(
+            json.dumps({"heartbeat": time.time(), "state": "running"}), encoding="utf-8")
+        got = self.health()
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual(json.loads(got.stdout), {
+            "schema": "alb.health.v1", "state": "installed", "heartbeat_age_seconds": 0})
+
+    def test_missing_health_is_unknown_not_down(self):
+        got = self.health()
+        self.assertEqual(json.loads(got.stdout)["state"], "unknown")
+        self.assertIsNone(json.loads(got.stdout)["heartbeat_age_seconds"])
+
+    def test_stale_heartbeat_is_down(self):
+        (self.root / "state" / "health.json").write_text(
+            json.dumps({"heartbeat": time.time() - 9999, "state": "running"}), encoding="utf-8")
+        self.assertEqual(json.loads(self.health().stdout)["state"], "down")
+
+
 class StatusCountsASentReplyAsSendEvidence(unittest.TestCase):
     """An agent saw "canary: never run - the send path is unproven" right
     after its replies had been sent. A reply the platform accepted is proof."""

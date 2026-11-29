@@ -114,6 +114,10 @@ def main(argv=None):
                         help="prove the send path is alive; sends to your own chat")
     parser.add_argument("--status", action="store_true",
                         help="report bridge and ring health; reads only")
+    parser.add_argument("--health", action="store_true",
+                        help="report bounded bridge health for an explicit root; reads only")
+    parser.add_argument("--json", action="store_true",
+                        help="with --health, emit machine-readable health")
     parser.add_argument("--stop", action="store_true",
                         help="request the bridge on this root to stand down; "
                              "signals nothing, starts nothing")
@@ -295,6 +299,30 @@ def main(argv=None):
               "own loop boundary, so a long poll can delay this - the request "
               "stays on disk and will be honoured. Do not start a second one.")
         return 1
+
+    # This intentionally accepts only an explicit root. Callers that need a
+    # relay's location must configure both the alb executable and root; probing
+    # home directories would turn a read-only health check into path guessing.
+    if args.health:
+        if not args.json:
+            parser.error("--health requires --json")
+        from alb.watchdog import health
+
+        path = pathlib.Path(args.root) / "state" / "health.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            heartbeat = float(data["heartbeat"])
+            if not __import__("math").isfinite(heartbeat):
+                raise ValueError("non-finite heartbeat")
+            age = max(0, int(time.time() - heartbeat))
+            verdict = health.verdict(path)
+            state = "installed" if verdict.action == "none" else (
+                "down" if verdict.action == "restart" else "unknown")
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+            state, age = "unknown", None
+        print(json.dumps({"schema": "alb.health.v1", "state": state,
+                          "heartbeat_age_seconds": age}, sort_keys=True))
+        return 0
 
     # The wake-check. Deliberately separate from --status: status describes,
     # this one DECIDES, and the exit code carries the decision so a standing
