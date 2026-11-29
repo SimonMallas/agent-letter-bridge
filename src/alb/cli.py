@@ -50,6 +50,7 @@ import math
 import os
 import pathlib
 import signal
+import stat
 import sys
 import time
 
@@ -315,6 +316,11 @@ def main(argv=None):
             state, age = "not_installed", None
         else:
             try:
+                # Health is a tiny atomically-replaced JSON record. Refuse
+                # pipes/devices (which can block) and cap a corrupt file.
+                info = path.stat()
+                if not stat.S_ISREG(info.st_mode) or info.st_size > 16384:
+                    raise ValueError("health record is not a small regular file")
                 data = json.loads(path.read_text(encoding="utf-8"))
                 heartbeat = float(data["heartbeat"])
                 if not math.isfinite(heartbeat):
