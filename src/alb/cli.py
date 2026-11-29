@@ -46,6 +46,7 @@ supervision it will stay stopped, which is intended. See docs/operations.md.
 import argparse
 import contextlib
 import json
+import math
 import os
 import pathlib
 import signal
@@ -308,18 +309,22 @@ def main(argv=None):
             parser.error("--health requires --json")
         from alb.watchdog import health
 
-        path = pathlib.Path(args.root) / "state" / "health.json"
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            heartbeat = float(data["heartbeat"])
-            if not __import__("math").isfinite(heartbeat):
-                raise ValueError("non-finite heartbeat")
-            age = max(0, int(time.time() - heartbeat))
-            verdict = health.verdict(path)
-            state = "installed" if verdict.action == "none" else (
-                "down" if verdict.action == "restart" else "unknown")
-        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
-            state, age = "unknown", None
+        root = pathlib.Path(args.root)
+        path = root / "state" / "health.json"
+        if not root.is_dir() or not path.parent.is_dir():
+            state, age = "not_installed", None
+        else:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                heartbeat = float(data["heartbeat"])
+                if not math.isfinite(heartbeat):
+                    raise ValueError("non-finite heartbeat")
+                age = max(0, int(time.time() - heartbeat))
+                verdict = health.verdict(path)
+                state = "running" if verdict.action == "none" else (
+                    "down" if verdict.action == "restart" else "unknown")
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+                state, age = "unknown", None
         print(json.dumps({"schema": "alb.health.v1", "state": state,
                           "heartbeat_age_seconds": age}, sort_keys=True))
         return 0

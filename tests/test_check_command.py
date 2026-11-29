@@ -117,12 +117,17 @@ class MachineHealthContract(unittest.TestCase):
         got = self.health()
         self.assertEqual(got.returncode, 0, got.stderr)
         self.assertEqual(json.loads(got.stdout), {
-            "schema": "alb.health.v1", "state": "installed", "heartbeat_age_seconds": 0})
+            "schema": "alb.health.v1", "state": "running", "heartbeat_age_seconds": 0})
 
-    def test_missing_health_is_unknown_not_down(self):
+    def test_missing_state_directory_is_not_installed(self):
+        self.tmp.cleanup()
+        got = self.health()
+        self.assertEqual(json.loads(got.stdout)["state"], "not_installed")
+        self.assertIsNone(json.loads(got.stdout)["heartbeat_age_seconds"])
+
+    def test_missing_health_file_is_unknown(self):
         got = self.health()
         self.assertEqual(json.loads(got.stdout)["state"], "unknown")
-        self.assertIsNone(json.loads(got.stdout)["heartbeat_age_seconds"])
 
     def test_stale_heartbeat_is_down(self):
         (self.root / "state" / "health.json").write_text(
