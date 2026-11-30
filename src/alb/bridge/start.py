@@ -2,9 +2,14 @@
 import contextlib
 import errno
 import fcntl
+import json
 import os
 from pathlib import Path
+import re
+import shlex
 import stat
+import subprocess
+import time
 
 
 def lock_state(root):
@@ -31,12 +36,6 @@ def lock_state(root):
         return 'free'
     finally:
         os.close(fd)
-
-import json
-import re
-import shlex
-import subprocess
-import time
 
 DEFAULT_WORKSPACE = '⚠️ relays dont close'
 DEFAULT_COLOR = 'Red'
@@ -102,24 +101,43 @@ def created_ref(output, kind):
     return match.group(0)
 
 
+def initial_surface(workspace, call=_call):
+    """Resolve the only surface of a newly created workspace, or refuse to guess."""
+    try:
+        tree = json.loads(call(['cmux', '--json', 'tree', '--all']))
+        matches = [w for window in tree['windows'] for w in window['workspaces']
+                   if w['ref'] == workspace]
+        surfaces = [s['ref'] for w in matches for p in w['panes'] for s in p['surfaces']]
+        if len(matches) != 1 or len(surfaces) != 1 or not re.fullmatch(r'surface:[0-9]+', surfaces[0]):
+            raise ValueError('ambiguous initial surface')
+        return surfaces[0]
+    except (StartError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise StartError('workspace was created but its pane cannot be identified; inspect it before retrying') from exc
+
+
 def create_pane(workspace, title, command, color=DEFAULT_COLOR, call=_call):
     """Place one pane; report uncertain side effects rather than retrying."""
     ref = workspace_ref(workspace, call)
     if ref is None:
         try:
-            output = call(['cmux', 'new-workspace', '--name', workspace, '--focus', 'false'])
+            output = call(['cmux', 'new-workspace', '--name', workspace, '--command', command, '--focus', 'false'])
         except StartError as exc:
             raise StartError('workspace creation was not confirmed; inspect cmux before retrying') from exc
         ref = created_ref(output, 'workspace')
         try:
             call(['cmux', 'workspace-action', '--action', 'set-color', '--workspace', ref, '--color', color])
         except StartError as exc:
-            raise StartError('workspace was created but its color could not be set; no bridge was started') from exc
-    try:
-        output = call(['cmux', 'new-split', 'down', '--workspace', ref, '--command', command, '--focus', 'false'])
-    except StartError as exc:
-        raise StartError('pane creation was not confirmed; inspect cmux and the root lock before retrying') from exc
-    surface = created_ref(output, 'surface')
+            raise StartError('workspace was created but its color could not be set; inspect it before retrying') from exc
+        try:
+            surface = created_ref(output, 'surface')
+        except StartError:
+            surface = initial_surface(ref, call)
+    else:
+        try:
+            output = call(['cmux', 'new-split', 'down', '--workspace', ref, '--command', command, '--focus', 'false'])
+        except StartError as exc:
+            raise StartError('pane creation was not confirmed; inspect cmux and the root lock before retrying') from exc
+        surface = created_ref(output, 'surface')
     try:
         call(['cmux', 'rename-tab', '--workspace', ref, '--surface', surface, '--title', title])
     except StartError as exc:
@@ -168,14 +186,14 @@ def _start(root, config, executable, *, seat, mail_root=None,
     if holder != 'free':
         messages.append('Cannot determine whether this root is in use; nothing started.')
         return 1, messages
+    if not config.is_file():
+        messages.append('The configured bridge file is unavailable; nothing started.')
+        return 1, messages
     command = poll_command(executable, root, config, mail_root)
     if not in_cmux:
         messages.append('Run this command in a terminal your doorbell supports, and leave it open:')
         messages.append(command)
         return 0, messages
-    if not config.is_file():
-        messages.append('The configured bridge file is unavailable; nothing started.')
-        return 1, messages
     try:
         ref, surface = create_pane(workspace, title, command, color, call)
     except StartError as exc:

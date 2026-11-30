@@ -71,6 +71,14 @@ class Placement(unittest.TestCase):
         self.assertIn("'/some path/python'", messages[-1])
         self.assertEqual(len(self.calls), 1)
 
+    def test_no_cmux_missing_config_refuses_without_a_command(self):
+        self.config.unlink()
+        rc, messages = start.start(self.root, self.config, '/python', seat='alpha', in_cmux=False,
+                                   call=self.fake, cache_dir=self.cache)
+        self.assertEqual(rc, 1)
+        self.assertIn('unavailable', messages[-1])
+        self.assertFalse(any('-m alb' in item for item in messages))
+
     def test_duplicate_workspaces_are_not_treated_as_missing(self):
         def call(argv, timeout=5):
             return '{"windows":[{"workspaces":[{"title":"relays","ref":"workspace:1"},{"title":"relays","ref":"workspace:2"}]}]}'
@@ -83,7 +91,10 @@ class Placement(unittest.TestCase):
             if '--health' in argv:
                 return '{"schema":"alb.health.v1","state":"unknown","heartbeat_age_seconds":null}'
             if '--json' in argv:
-                return '{"windows":[{"workspaces":[]}]}'
+                trees = sum(item[0] == 'cmux' and '--json' in item for item in self.calls)
+                if trees == 1:
+                    return '{"windows":[{"workspaces":[]}]}'
+                return '{"windows":[{"workspaces":[{"ref":"workspace:7","panes":[{"surfaces":[{"ref":"surface:9"}]}]}]}]}'
             if argv[1] == 'new-workspace':
                 return 'OK workspace:7'
             if argv[1] == 'new-split':
@@ -95,6 +106,7 @@ class Placement(unittest.TestCase):
                                    sleep=lambda _: None)
         self.assertEqual(rc, 0, messages)
         self.assertTrue(any(x[1] == 'new-workspace' for x in self.calls))
+        self.assertFalse(any(x[1] == 'new-split' for x in self.calls))
         self.assertTrue(any('set-color' in x and 'Red' in x for x in self.calls))
         self.assertTrue(any(x[1] == 'rename-tab' and 'surface:9' in x for x in self.calls))
 
