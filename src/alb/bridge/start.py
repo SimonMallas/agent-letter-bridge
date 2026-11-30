@@ -101,18 +101,27 @@ def created_ref(output, kind):
     return match.group(0)
 
 
-def initial_surface(workspace, call=_call):
-    """Resolve the only surface of a newly created workspace, or refuse to guess."""
-    try:
-        tree = json.loads(call(['cmux', '--json', 'tree', '--all']))
-        matches = [w for window in tree['windows'] for w in window['workspaces']
-                   if w['ref'] == workspace]
-        surfaces = [s['ref'] for w in matches for p in w['panes'] for s in p['surfaces']]
-        if len(matches) != 1 or len(surfaces) != 1 or not re.fullmatch(r'surface:[0-9]+', surfaces[0]):
-            raise ValueError('ambiguous initial surface')
-        return surfaces[0]
-    except (StartError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise StartError('workspace was created but its pane cannot be identified; inspect it before retrying') from exc
+def initial_surface(workspace, call=_call, sleep=time.sleep, attempts=10):
+    """Wait briefly for a newly created workspace, but never guess at ambiguity."""
+    for attempt in range(attempts):
+        try:
+            tree = json.loads(call(['cmux', '--json', 'tree', '--all']))
+            matches = [w for window in tree['windows'] for w in window['workspaces']
+                       if w['ref'] == workspace]
+            if len(matches) > 1:
+                raise ValueError('ambiguous workspace')
+            surfaces = [s['ref'] for w in matches for p in w['panes'] for s in p['surfaces']]
+            if len(surfaces) > 1:
+                raise ValueError('ambiguous initial surface')
+            if surfaces:
+                if not re.fullmatch(r'surface:[0-9]+', surfaces[0]):
+                    raise ValueError('invalid initial surface')
+                return surfaces[0]
+        except (StartError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise StartError('workspace was created but its pane cannot be identified; inspect it before retrying') from exc
+        if attempt + 1 < attempts:
+            sleep(0.2)
+    raise StartError('workspace was created but its pane cannot be identified; inspect it before retrying')
 
 
 def create_pane(workspace, title, command, color=DEFAULT_COLOR, call=_call):

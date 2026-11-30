@@ -85,6 +85,23 @@ class Placement(unittest.TestCase):
         with self.assertRaises(start.StartError):
             start.workspace_ref('relays', call)
 
+    def test_new_workspace_tree_may_be_temporarily_empty(self):
+        snapshots = iter([
+            '{"windows":[{"workspaces":[]}]}',
+            '{"windows":[{"workspaces":[{"ref":"workspace:7","panes":[]}]}]}',
+            '{"windows":[{"workspaces":[{"ref":"workspace:7","panes":[{"surfaces":[{"ref":"surface:9"}]}]}]}]}',
+        ])
+        pauses = []
+        self.assertEqual(start.initial_surface('workspace:7', lambda _: next(snapshots), pauses.append), 'surface:9')
+        self.assertEqual(pauses, [0.2, 0.2])
+
+    def test_new_workspace_ambiguous_surface_is_never_retried(self):
+        output = '{"windows":[{"workspaces":[{"ref":"workspace:7","panes":[{"surfaces":[{"ref":"surface:8"},{"ref":"surface:9"}]}]}]}]}'
+        pauses = []
+        with self.assertRaises(start.StartError):
+            start.initial_surface('workspace:7', lambda _: output, pauses.append)
+        self.assertEqual(pauses, [])
+
     def test_missing_workspace_is_created_colored_and_titled(self):
         def call(argv, timeout=5):
             self.calls.append(argv)
@@ -170,6 +187,36 @@ class InstallerHandoff(unittest.TestCase):
         from alb import cli
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli.main(['--start', '--stop', '--root', '/tmp/x', '--config', '/tmp/x/bridge.env'])
+
+@unittest.skipUnless(os.environ.get('ALB_TEST_REAL_CMUX') == '1', 'opt-in real cmux integration')
+class RealCmuxPlacement(unittest.TestCase):
+    def test_first_workspace_is_one_titled_pane(self):
+        import json
+        import subprocess
+        import uuid
+        name = 'alb scratch ' + uuid.uuid4().hex
+        self.assertIsNone(start.workspace_ref(name))
+        ref = None
+        try:
+            ref, surface = start.create_pane(name, 'alb scratch relay', 'printf test')
+            deadline = start.time.monotonic() + 2
+            matches = []
+            while start.time.monotonic() < deadline:
+                tree = json.loads(start._call(['cmux', '--json', 'tree', '--all']))
+                matches = [w for window in tree['windows'] for w in window['workspaces'] if w['ref'] == ref]
+                if matches and any(s.get('title') == 'alb scratch relay' for p in matches[0]['panes'] for s in p['surfaces']):
+                    break
+                start.time.sleep(0.1)
+            self.assertEqual(len(matches), 1)
+            surfaces = [s for p in matches[0]['panes'] for s in p['surfaces']]
+            self.assertEqual(len(surfaces), 1)
+            self.assertEqual(surfaces[0]['ref'], surface)
+            self.assertEqual(surfaces[0]['title'], 'alb scratch relay')
+        finally:
+            ref = ref or start.workspace_ref(name)
+            if ref:
+                subprocess.run(['cmux', 'close-workspace', '--workspace', ref],
+                               capture_output=True, timeout=5, check=False)
 
 
 if __name__ == '__main__':
