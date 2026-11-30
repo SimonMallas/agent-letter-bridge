@@ -106,6 +106,12 @@ def main(argv=None):
     parser.add_argument("--init", action="store_true",
                         help="create the state directory, a mode-600 config and a "
                              "deny-all allowlist, asking for what cannot be derived")
+    parser.add_argument("--start", action="store_true",
+                        help="start the bridge in a shared cmux workspace, or print the foreground command")
+    parser.add_argument("--seat", default="", help="name for the resident pane")
+    parser.add_argument("--workspace-name", default="", help="shared cmux workspace name")
+    parser.add_argument("--pane-title", default="", help="resident pane title")
+    parser.add_argument("--workspace-color", default="", help="color for a newly created workspace")
     parser.add_argument("--token-file", metavar="PATH",
                         help="with --init: read a mode-600 token file, then delete it")
     parser.add_argument("--app-token-file", metavar="PATH",
@@ -224,6 +230,28 @@ def main(argv=None):
     # Setup runs before there is a config to load, which is the whole point:
     # it is what creates one. It never reads a token from anywhere, and never
     # reaches the platform unless the operator asks it to in that moment.
+    if args.start:
+        other = (args.init or args.stop or args.once or args.canary or args.status or args.health
+                 or args.check or args.doctor or args.grandfather_media or args.reply_to or args.send
+                 or args.list or args.show or args.search or args.thread or args.export or args.command
+                 or args.grant_create or args.grant_list or args.grant_limits or args.grant_disable)
+        if other or not args.config:
+            parser.error('--start requires --root and --config and cannot be combined with another action')
+        from alb.bridge import start as resident
+        from alb.setup import wizard
+        if not wizard._same_installation(wizard._origin_for(sys.executable)):
+            print('alb: this installation cannot be safely launched in a new shell; install it in a venv first', file=sys.stderr)
+            return 1
+        root_name = pathlib.Path(args.root).expanduser().name.removeprefix('.alb-')
+        code, messages = resident.start(
+            args.root, args.config, sys.executable, seat=args.seat or root_name,
+            mail_root=args.mail_root, workspace=args.workspace_name or resident.DEFAULT_WORKSPACE,
+            title=args.pane_title or None, color=args.workspace_color or resident.DEFAULT_COLOR,
+            in_cmux=wizard._cmux_born())
+        for message in messages:
+            print(message)
+        return code
+
     if args.init:
         return _init(args)
 

@@ -202,6 +202,20 @@ alb --config ~/.alb/bridge.env --root ~/.alb --once
 alb --status --root ~/.alb
 ```
 
+To start a resident later, use the same command offered by setup:
+
+```sh
+alb --start --config ~/.alb/bridge.env --root ~/.alb --seat my-agent
+```
+
+From cmux it uses the shared `⚠️ relays dont close` workspace, creating it
+if absent. It reports the observed health and refuses to start when the root
+lock is held or cannot be checked. A pane whose running bridge cannot be
+confirmed must be inspected before retrying. Outside cmux it prints the exact
+foreground command for a terminal your doorbell supports. The workspace name,
+pane title and new-workspace color can be set with `--workspace-name`,
+`--pane-title` and `--workspace-color`.
+
 `--init` creates the state directory, a mode-600 config and a **deny-all**
 allowlist, then asks you for the things no program can derive: your bot token,
 and your chat id, which it will either read for you or print the command for

@@ -717,7 +717,7 @@ class TheResidentOffer(Base):
                                               resident_command=command)
         self.assertEqual(len(started), 1)
         title, command = started[0]
-        self.assertIn("DO NOT CLOSE", title)
+        self.assertIn("relay dont close", title)
         self.assertIn(f"--root {self.root}", command)
         self.assertIn(f"--config {self.root}/bridge.env", command)
 

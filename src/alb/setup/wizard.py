@@ -920,14 +920,19 @@ def _start_here(command):
 
 
 def _start_pane(title, command):
-    """Create the dedicated pane. Returns an identifier for the report."""
+    """Run the same resident start command offered for later restarts."""
+    import shlex
     import subprocess
+    argv = shlex.split(command)
+    env = dict(os.environ)
+    if argv and argv[0].startswith('LETTERBOX_DIR='):
+        env['LETTERBOX_DIR'] = argv.pop(0).split('=', 1)[1]
+    argv += ['--pane-title', title]
     result = subprocess.run(
-        ["cmux", "workspace", "create", "--name", title, "--command", command],
-        capture_output=True, text=True, timeout=30)
+        argv, env=env, capture_output=True, text=True, timeout=30)
     if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or "cmux refused")
-    return result.stdout.strip() or "created"
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip() or "start was not confirmed")
+    return result.stdout.strip() or "start was not confirmed"
 
 
 def _allowlist_delivers(path):
@@ -1060,7 +1065,7 @@ def _resident_command(root, origin_of=None, executable=None):
     argv = [exe, _ISOLATED, "-m", "alb"]
 
     root = str(root)
-    return shlex.join(argv + ["--config", f"{root}/bridge.env", "--root", root])
+    return shlex.join(argv + ["--start", "--config", f"{root}/bridge.env", "--root", root])
 
 
 def _starts_in_this_terminal(summary, born):
@@ -1110,7 +1115,8 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
         console.say("a venv, then start it by its absolute path.")
         summary["resident"] = "unsupported"
         return
-    title = f"\U0001F4EE {pathlib.Path(root).name} bridge \u2014 DO NOT CLOSE"
+    seat = summary.get("recipient") or pathlib.Path(root).name.removeprefix(".alb-")
+    title = f"⚠️ {seat} relay dont close"
 
     console.say()
     if bridge_running(root):
@@ -1119,7 +1125,9 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
         return
 
     born = bool(cmux_born())
-    starts_here = _starts_in_this_terminal(summary, born)
+    # The shared start command prints a safe foreground fallback outside cmux;
+    # do not tell the operator this terminal became a running bridge.
+    starts_here = _starts_in_this_terminal(summary, born) and ' --start ' not in f' {command} '
     # The command is for a person who has to run it. On the path that
     # replaces this process, printing it asks them to do a thing they must not.
     if not starts_here:
