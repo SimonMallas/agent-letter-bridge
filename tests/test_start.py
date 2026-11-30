@@ -213,10 +213,18 @@ class RealCmuxPlacement(unittest.TestCase):
             self.assertEqual(surfaces[0]['ref'], surface)
             self.assertEqual(surfaces[0]['title'], 'alb scratch relay')
         finally:
-            ref = ref or start.workspace_ref(name)
+            if not ref:
+                for _ in range(10):
+                    try:
+                        ref = start.workspace_ref(name)
+                    except start.StartError:
+                        ref = None
+                    if ref:
+                        break
+                    start.time.sleep(0.2)
             if ref:
-                subprocess.run(['cmux', 'close-workspace', '--workspace', ref],
-                               capture_output=True, timeout=5, check=False)
+                subprocess.run(['cmux', 'workspace', 'close', '--workspace', ref, '--force'],
+                               capture_output=True, timeout=5, check=True)
 
 
 if __name__ == '__main__':
