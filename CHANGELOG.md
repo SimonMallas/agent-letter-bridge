@@ -11,7 +11,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - `alb --health --json --root ROOT` is a bounded, read-only machine interface for an explicitly configured relay root. It reports `running`, `down`, `not_installed`, or `unknown` with a heartbeat age, without reading bridge configuration or contacting a platform.
 - `alb --start` is the single safe resident-start path. From cmux it creates a labelled relay pane in the shared relays workspace and confirms the root lock remains held; elsewhere it prints the exact foreground command. It never starts a second poller from a stale heartbeat.
-- Product ringing works when an explicit doorbell is inherited without `LETTERBOX_DIR`; the selected Letterbox root is passed to the adapter.
+- When `LETTERBOX_DIR` is set for `alb --start`, the generated resident command carries that directory into the new pane.
 
 
 - A helper at the installer path that fails its check stops setup the same way as one on PATH. It does not ask for the key, and it does not say Letterbox is missing. A missing helper still continues. A config that is not text counts as no token, and setup does not crash. The stop screen no longer says the bridge keeps its own folder.

@@ -37,6 +37,26 @@ If you would rather do it by hand, follow [the full installation guide](../INSTA
 - **Photos.** Ask your agent whether your setup handles photos. For the agent
   to send one back, you must first approve a folder it may send from.
 
+## Starting or checking the bridge
+
+If your agent needs to start its resident again, it can use:
+
+```sh
+alb --start --config ~/.alb/bridge.env --root ~/.alb --seat my-agent
+alb --health --json --root ~/.alb
+```
+
+Use the root and config chosen at setup. Inside cmux, start reports health and
+opens a labelled pane to keep open. Outside cmux it prints a command for a
+suitable terminal; it does not start the bridge by itself. A reported held or
+unknown lock, or an unconfirmed pane, needs inspection before retrying. To
+restart, stop the old resident first with `alb --stop --root ~/.alb` and wait
+for it to finish. The JSON health states are `running`, `down`, `not_installed`
+and `unknown`; they describe the local heartbeat, not whether a particular
+message rang. See [operations](operations.md#starting-and-checking-a-resident)
+for the fields, refusals and known limits. A real phone message is still the
+way to check delivery and the ring.
+
 ## Things to know
 
 - Your computer must be on and the agent running. Telegram normally keeps bot

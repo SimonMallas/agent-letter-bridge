@@ -150,9 +150,11 @@ On waking, and on any sweep of your inbox, run:
   exit 0  nothing to do.
   exit 2  your relay is UNRESPONSIVE — silent past a policy threshold,
           which is grounds to restart it and not proof it is dead. Stop it
-          (alb --stop --root <your root>), then start it again in ITS OWN
-          pane — the same one, never a second. Two pollers on one token
-          is a conflict, not a backup.
+          (alb --stop --root <your root>), wait until the holder is gone,
+          then use alb --start --config <your config> --root <your root>
+          --seat <your seat>. Inside cmux it opens a pane; elsewhere it prints
+          a foreground command. Inspect any unconfirmed pane before retrying.
+          Two pollers on one token are a conflict, not a backup.
   exit 3  something is wrong that a restart will not fix. Read what it
           says and tell your operator.
 ```
@@ -163,10 +165,17 @@ establish death — only suspicion. Restarting on suspicion is right, because a
 suspected-dead relay is worth restarting. But if you report it onward, report
 what you know rather than what the exit code sounds like.
 
+For machine-readable health, run `alb --health --json --root <your root>`.
+It emits the `alb.health.v1` object with `state` (`running`, `down`,
+`not_installed`, or `unknown`) and `heartbeat_age_seconds` (an integer or
+`null`). These states describe the heartbeat, not proof a ring reached you.
+See [operations](operations.md#starting-and-checking-a-resident) for start
+refusals, the lock race, the default seat label, and workspace-name limits.
+
 This is the whole of the self-healing. There is no daemon watching you and
-there will not be one: under cmux the bridge must be born inside a pane, so
-nothing outside can start it, and a watcher that could would be a second
-process to go quietly wrong.
+there will not be one: under cmux the bridge must be born inside a pane, and
+`--start` asks cmux to make that pane when invoked from inside cmux. A watcher
+would be another process that could go quietly wrong.
 
 **Which means the honest limit belongs here too.** The supervisor is the
 agent — and a sleeping agent is not a supervisor, and a busy one is not

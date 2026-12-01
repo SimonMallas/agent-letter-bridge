@@ -42,7 +42,7 @@ behaves like memory, not like typing.
 Some agents ship their own chat gateway. That gateway usually starts a
 separate, headless copy of the agent to answer your phone: a fresh session
 that has not seen what you were working on, the files open in your terminal,
-or the decisions made in the last hour. This bridge does not start anything.
+or the decisions made in the last hour. This bridge does not start the agent.
 It rings the agent that is already running in your terminal pane — the same
 session, with its full working context — and hands it the message as a
 letter. When you reply from your phone, you are talking to the agent you
@@ -215,6 +215,16 @@ confirmed must be inspected before retrying. Outside cmux it prints the exact
 foreground command for a terminal your doorbell supports. The workspace name,
 pane title and new-workspace color can be set with `--workspace-name`,
 `--pane-title` and `--workspace-color`.
+
+Check a resident without reading its configuration or contacting a platform:
+
+```sh
+alb --health --json --root ~/.alb
+```
+
+This reports a heartbeat-based state, not proof that a message rang the intended
+pane. See [operations](docs/operations.md#starting-and-checking-a-resident) for
+the JSON fields, start refusals and recovery.
 
 `--init` creates the state directory, a mode-600 config and a **deny-all**
 allowlist, then asks you for the things no program can derive: your bot token,

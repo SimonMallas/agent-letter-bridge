@@ -364,9 +364,9 @@ secret half. Do not ask the person to come back and say the paste is done.
 **How to open it.**
 
 - **cmux**, and only when this process is already inside cmux
-  (`CMUX_SOCKET_PATH` or `CMUX_SOCKET_CAPABILITY`). The only open command
-  in this repo is the one setup uses for the bridge's own pane. The same
-  flags start the paste terminal. The seat shell expands the references.
+  (`CMUX_SOCKET_PATH` or `CMUX_SOCKET_CAPABILITY`). This opens the paste
+  terminal for setup; the later resident uses `alb --start` (Step 8.5).
+  The seat shell expands the references.
   Do not read the workspace it creates:
 
   ```sh
@@ -644,36 +644,38 @@ messages wait at the platform until the next cycle. **Do not tell the human they
 have Telegram access while only `--once` has been run.** That is the failure
 this step exists to prevent.
 
-If they want a live bell, start the process and keep it started:
+If they want a live bell, use the executable from the installed environment:
 
 ```sh
-python3 -m venv ~/.alb/venv
-~/.alb/venv/bin/pip install .
+<venv>/bin/alb --start --config <root>/bridge.env --root <root> --seat <agent>
+<venv>/bin/alb --health --json --root <root>
 ```
 
-Then keep it running in the way the notifier allows. **Under cmux this means a
-dedicated cmux pane, not launchd** — cmux refuses connections from processes it
-did not start, so a LaunchAgent delivers durable mail and never rings, however
-correct the rest of the unit is. Integrated mode does not exempt you: addressing
-a cmux pane is not being inside cmux. Under tmux, or with no ring, the unit in
-[`../examples/`](../examples/) is right: every path absolute, including `PATH`
-so `cmux`/`tmux` resolve. Restart-on-crash only — a clean `409` yield must stay
-down.
+Use the actual root, config and agent name discovered during setup, never a
+guessed seat. With the default root `~/.alb`, pass `--seat`: without it the
+pane label is `.alb`. Inside cmux, start reports health and opens a labelled
+pane in the shared relays workspace. Keep that pane open. Outside cmux, it
+prints the foreground command for a terminal supported by the doorbell; it
+does not start the resident. Never run that command as a background child of
+your own session. A separately managed service keeps its existing management
+and restart-on-crash policy; cmux requires a process born inside cmux.
 
-Foreground is acceptable for a first live hour:
+A held lock means nothing was started, even if the command exits 0. An unknown
+lock, missing config, unsafe coordination path, invalid name, duplicate
+workspace name, or cmux error prevents a confirmed start. If start says a pane
+or workspace may have been created but it cannot confirm the pane or lock,
+inspect both before retrying. The lock observer can briefly make a starting
+resident stand down; do not resolve uncertainty by starting another poller.
+`Agent Grid` is a refused workspace name; the default is `⚠️ relays dont close`.
+Options for a different workspace, title and new-workspace color are
+`--workspace-name`, `--pane-title` and `--workspace-color`.
 
-```sh
-~/.alb/venv/bin/alb --config ~/.alb/bridge.env --root ~/.alb
-```
-
-**Never start it as a background task of your own agent session.** A bridge
-started that way is a child of your CLI: when your session ends or restarts,
-the bridge stops and the phone goes quiet. Run that command in its own pane, or
-under the service unit, where it outlives you.
-
-`alb --status --root ~/.alb` shows the heartbeat moving while nobody runs
-`--once`, and `--doctor` reports the lock file. Neither is proof: a heartbeat is
-what the last cycle wrote, and a lock file is left behind by a crash too.
+The JSON command reports schema `alb.health.v1`, a `state` of `running`,
+`down`, `not_installed`, or `unknown`, and `heartbeat_age_seconds` as an
+integer or null. It reads local heartbeat state, not the platform or the ring;
+`down` is suspicion, not proof of death, and a lock file alone is not proof of
+a holder. See [operations](operations.md#starting-and-checking-a-resident)
+for the meanings and exact recovery guidance.
 
 **Only observation proves the bell.** Ask the human to send a message while you
 poll nothing by hand, and confirm two things happened: a letter appeared, and
@@ -739,26 +741,18 @@ code, and the running process keeps the code it started with until it restarts.
    `<root>/venv-<version>/bin/pip install agent-letter-bridge==<version>`.
    Do not install over the running venv, and leave a shared `alb` on `PATH`
    alone: other bridges may run it.
-3. **Note where it runs, then stop it.** `ps -o tty= -p <pid>` names its
-   terminal; find that terminal in your multiplexer (cmux: `cmux tree --all`
-   shows each pane's `tty=`; tmux:
-   `tmux list-panes -a -F '#{pane_tty} #{pane_id}'`). That is the pane the new
-   one starts in. `?` or `??` means it has no terminal; look at its parent,
-   `ps -o comm= -p "$(ps -o ppid= -p <pid>)"`. `launchd` or `systemd` means a
-   service: restart the service instead. Anything else, such as an agent's
-   session, means it was started in the background: start the new one in a
-   dedicated pane instead (Step 8.5). Then stop it with
-   `<old alb> --stop --root <root>` and check that its process is gone.
-4. **Start the new one the way the old one ran**: same `--config` and `--root`,
-   in that pane or service. Not as a background task of your own session
-   (Step 8.5). Type the command into that pane: cmux:
-   `cmux send --surface <surface> '<command>\n'`; tmux:
-   `tmux send-keys -t <pane> '<command>' Enter`. If your session cannot reach
-   the multiplexer (some agent apps cannot), give the human the exact start
-   command to run there; do not start it from your own session instead. If
-   that pane closed when the old bridge stopped (it ran the bridge as its own
-   command, for example with `exec`), open a new dedicated pane and start it
-   there.
+3. **Note where it runs, then stop it.** For a pane-managed resident, run
+   `<old alb> --stop --root <root>` and wait until the holder is gone. A stop
+   timeout leaves a pending request; do not start a replacement. If it is
+   managed by launchd or systemd, use that service's own stop/restart procedure
+   instead and preserve its supervision policy.
+4. **Start the new pane-managed resident** with the same root and config:
+   `<new alb> --start --config <config> --root <root> --seat <agent>`.
+   From inside cmux it creates a labelled pane; outside it prints a foreground
+   command for the right terminal. If your session cannot reach the
+   multiplexer, give the human that command. Inspect any unconfirmed pane or
+   root lock before retrying, as in Step 8.5. Do not run the resident as a
+   background child of your session.
 5. **Check** `<new alb> --status --root <root>`: the new version is named and
    the heartbeat is fresh. The `ring` line keeps the old bridge's wording
    until the new one rings. Then ask the human to send a message, as in

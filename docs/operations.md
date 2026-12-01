@@ -190,6 +190,69 @@ keeps the private state where it belongs rather than merging the two.
 sharing a bot between agents is not a configuration choice you have — it is a
 conflict. Each agent gets its own bot, its own state root, and its own pane.
 
+## Starting and checking a resident
+
+Use the executable from the installed environment and name the root and its
+config explicitly. Set `--seat` to a useful label; it controls the default pane
+title, not the destination in the bridge configuration.
+
+```sh
+alb --start --config ~/.alb/bridge.env --root ~/.alb --seat my-agent
+alb --health --json --root ~/.alb
+```
+
+From inside cmux, `--start` reports the observed health, opens a labelled pane
+in `⚠️ relays dont close` (creating the workspace if needed), and reports
+whether the root lock remained held. Keep the reported pane open. It carries
+`LETTERBOX_DIR` into the pane command when that variable is set. Use
+`--workspace-name`, `--pane-title` and `--workspace-color` to choose the name,
+title and color; color applies to a new workspace. Outside cmux, it reports
+health and prints a foreground command to run in a terminal that the doorbell
+supports; it does not start a resident there. Do not background that command
+under an agent session. Existing service-managed installs should be restarted
+by their service manager using their existing supervision policy.
+
+To restart a pane-managed resident, run `alb --stop --root ~/.alb`, wait until
+it reports the holder gone, and then use `--start` with the same root and
+config. A stop timeout means the request remains pending: do not start another
+poller. Do not infer process death from an old heartbeat. The start command
+refuses to proceed if the lock is held or its state is unknown. A held lock
+may be reported with exit 0 as "nothing started"; inspect the message, not
+just the exit code. Missing config, unsafe installation or coordination lock,
+invalid names, duplicate workspace names, or a cmux error also prevent a
+confirmed start. If a pane or workspace may have been created but its status,
+title or lock could not be confirmed, inspect it and the root lock before any
+retry; do not assume nothing was started.
+
+`--health --json` requires an explicit root and returns one JSON object:
+
+```json
+{"schema":"alb.health.v1","state":"running","heartbeat_age_seconds":12}
+```
+
+`heartbeat_age_seconds` is a nonnegative integer or `null` if unavailable.
+`running` means the last readable heartbeat is within the allowance for its
+state, including a legitimate degraded wait; it does not prove the current
+process, platform connection or ring works. `down` means a readable heartbeat
+is older than that allowance, not proof the process has died. `not_installed`
+means the root or its `state` directory is absent, not a check of package
+installation. `unknown` means the heartbeat is absent, unreadable, invalid,
+in the future beyond allowed skew, yielded, or otherwise cannot be classified.
+The command reads only local state and exits 0 for these reported states; use
+`--status` for the last ring outcome and verify a real message reaches the
+intended pane.
+
+### Known limits of start
+
+- The root-lock observation briefly takes the lock. In a narrow race, the new
+  resident can see it held and stand down. Start may report an unconfirmed
+  pane; inspect the pane and lock before retrying. This does not authorize a
+  second poller.
+- Without `--seat`, the label is derived from the root name. For `~/.alb` the
+  default seat label is `.alb`; pass `--seat my-agent` for a clearer title.
+- The exact workspace name `Agent Grid` is refused. Use the default shared
+  relays workspace or another name with `--workspace-name`.
+
 ## Day-0, in order
 
 The ordering is the content. Do these in sequence.
