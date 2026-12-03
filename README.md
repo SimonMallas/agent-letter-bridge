@@ -13,7 +13,7 @@ be traced back to its source and checked. The Bridge is its door to your phone.
 
 **[Quick install](#install)** — the copy-this prompt and the commands are in that section.
 
-**New in 0.7.0: a reply files its own letter.** Once the platform accepts your
+**Since 0.7.0, a reply files its own letter.** Once the platform accepts your
 answer, the bridge files the letter you answered — no cleanup step, and the
 unfiled count with ages shows in `--status`. Receipts lock to owner-only at
 startup. Slack and Discord join Telegram since 0.5.0; setup:
@@ -313,8 +313,8 @@ how mail crosses in from outside.
 
 ## Status
 
-**v0.7.0.** Inbound delivery, ringing and bounded replies have been exercised
-live against real bots on macOS and Linux, cmux, tmux and Herdr — and 0.7.0 ran
+**v0.7.4.** Inbound delivery, ringing and bounded replies have been exercised
+live against real bots on macOS and Linux, cmux, tmux and Herdr. Version 0.7.0 ran
 for a week across a seven-seat agent team before release, auto-filing every
 phone reply. `--status` reports the unfiled count and the oldest letter's age.
 v0.2 adds
