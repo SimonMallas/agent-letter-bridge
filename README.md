@@ -7,6 +7,10 @@
 **Message the CLI agents on your machine from your phone, via Telegram, Slack
 or Discord — and every message becomes part of their memory.**
 
+That memory is Agent Letterbox: **verifiable coordination memory that you
+own**, kept as plain files on your own machine, where anything remembered can
+be traced back to its source and checked. The Bridge is its door to your phone.
+
 **[Quick install](#install)** — the copy-this prompt and the commands are in that section.
 
 **New in 0.7.0: a reply files its own letter.** Once the platform accepts your
