@@ -44,14 +44,24 @@ DEFAULT_COLOR = 'Red'
 class StartError(Exception):
     """A start could not be safely confirmed."""
 
+    def __init__(self, message, kind=None):
+        super().__init__(message)
+        self.kind = kind
+
 
 def _call(argv, timeout=5):
     try:
         result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise StartError(f'{argv[0]} unavailable or timed out') from exc
+    except subprocess.TimeoutExpired as exc:
+        raise StartError('request timed out', kind='timeout') from exc
+    except OSError as exc:
+        raise StartError('program could not be started', kind='spawn') from exc
     if result.returncode:
-        raise StartError(f'{argv[0]} refused the request')
+        # Surface only a known cmux error code and fixed wording. Arbitrary
+        # stderr may include command lines, environment values or secrets.
+        if argv[0] == 'cmux' and (result.stderr or '').strip() == 'Error: no_space: No space for new pane':
+            raise StartError('no_space: No space for new pane', kind='no_space')
+        raise StartError(f'request refused (exit {result.returncode}; details withheld)', kind='refused')
     return result.stdout.strip()
 
 
@@ -145,7 +155,8 @@ def create_pane(workspace, title, command, color=DEFAULT_COLOR, call=_call):
         try:
             output = call(['cmux', 'new-split', 'down', '--workspace', ref, '--command', command, '--focus', 'false'])
         except StartError as exc:
-            raise StartError('pane creation was not confirmed; inspect cmux and the root lock before retrying') from exc
+            raise StartError(f'pane creation was not confirmed ({exc}); inspect cmux and the root lock before retrying',
+                             kind=exc.kind) from exc
         surface = created_ref(output, 'surface')
     try:
         call(['cmux', 'rename-tab', '--workspace', ref, '--surface', surface, '--title', title])
@@ -207,6 +218,12 @@ def _start(root, config, executable, *, seat, mail_root=None,
         ref, surface = create_pane(workspace, title, command, color, call)
     except StartError as exc:
         messages.append(str(exc))
+        if exc.kind == 'no_space':
+            messages.append('The workspace is full. Close an idle pane there, or run this foreground command in the existing relay pane:')
+            messages.append(command)
+            messages.append('Alternatively, after checking the target workspace and pane, replace WORKSPACE_REF and PANE_REF below to create a separate terminal tab:')
+            messages.append('cmux new-surface --type terminal --workspace WORKSPACE_REF --pane PANE_REF --command '
+                            + shlex.quote(command) + ' --focus false')
         return 1, messages
     deadline = clock() + timeout
     while clock() < deadline:

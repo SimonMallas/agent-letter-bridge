@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from alb.bridge import singleton, start
 
 
@@ -136,6 +138,52 @@ class Placement(unittest.TestCase):
                                    call=call, cache_dir=self.cache)
         self.assertEqual(rc, 1)
         self.assertIn('inspect cmux', messages[-1])
+
+    def test_full_workspace_explains_safe_fallback_without_retry(self):
+        self.config.write_text('TOKEN=secret-canary')
+        def call(argv, timeout=5):
+            if argv[1] == 'new-split':
+                self.calls.append(argv)
+                with patch('subprocess.run', return_value=SimpleNamespace(
+                        returncode=1, stdout='', stderr='Error: no_space: No space for new pane\n')):
+                    return start._call(argv)
+            return self.fake(argv, timeout)
+        rc, messages = start.start(self.root, self.config, '/python', seat='alpha', in_cmux=True,
+                                   call=call, cache_dir=self.cache)
+        self.assertEqual(rc, 1)
+        self.assertEqual(sum(item[1] == 'new-split' for item in self.calls), 1)
+        self.assertFalse(any(item[1] in ('new-surface', 'send', 'send-key') for item in self.calls))
+        output = '\n'.join(messages)
+        self.assertIn('no_space: No space for new pane', output)
+        self.assertIn('workspace is full', output)
+        self.assertIn('existing relay pane', output)
+        self.assertIn('-m alb --config', output)
+        self.assertIn('cmux new-surface --type terminal --workspace WORKSPACE_REF --pane PANE_REF', output)
+        self.assertNotIn('secret-canary', output)
+
+    def test_split_error_types_are_distinct_and_stderr_is_not_exposed(self):
+        import subprocess
+        outcomes = [
+            (subprocess.TimeoutExpired('secret-canary', 5), 'request timed out'),
+            (OSError('secret-canary'), 'program could not be started'),
+            (SimpleNamespace(returncode=7, stdout='', stderr='secret-canary'), 'exit 7'),
+        ]
+        for outcome, expected in outcomes:
+            with self.subTest(expected=expected):
+                self.calls.clear()
+                def call(argv, timeout=5):
+                    if argv[1] == 'new-split':
+                        self.calls.append(argv)
+                        with patch('subprocess.run', side_effect=outcome if isinstance(outcome, Exception) else None,
+                                   return_value=outcome if not isinstance(outcome, Exception) else None):
+                            return start._call(argv)
+                    return self.fake(argv, timeout)
+                rc, messages = start.start(self.root, self.config, '/python', seat='alpha', in_cmux=True,
+                                           call=call, cache_dir=self.cache)
+                self.assertEqual(rc, 1)
+                self.assertEqual(sum(item[1] == 'new-split' for item in self.calls), 1)
+                self.assertIn(expected, messages[-1])
+                self.assertNotIn('secret-canary', '\n'.join(messages))
 
     def test_created_pane_with_unconfirmed_lock_is_not_success(self):
         rc, messages = start.start(self.root, self.config, '/python', seat='alpha', in_cmux=True,
