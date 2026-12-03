@@ -3,10 +3,12 @@ import json
 import pathlib
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from alb.adapters.discord import rest  # noqa: E402
+from alb import cli  # noqa: E402
 
 TOKEN = "Bot." + "fixture"
 CDN = "https://cdn.discordapp.com/attachments/100000000000000001/pic.png"
@@ -35,7 +37,7 @@ class DiscordRest(unittest.TestCase):
         self.assertEqual(request.get_header("Authorization"), "Bot " + TOKEN)
         agent = request.get_header("User-agent")
         self.assertTrue(agent.startswith("DiscordBot ("))
-        self.assertIn("0.5.0", agent)
+        self.assertEqual(agent, f"DiscordBot ({rest._URL}, {cli._version()})")
         self.assertNotIn(TOKEN, request.full_url)
 
         posted = Recording(body=b'{"id":"100000000000000021"}')
@@ -53,6 +55,16 @@ class DiscordRest(unittest.TestCase):
         self.assertEqual(
             posted.requests[0].get_header("Authorization"), "Bot " + TOKEN,
         )
+
+    def test_version_matches_cli_when_installed_or_unavailable(self):
+        from importlib.metadata import PackageNotFoundError
+        for metadata_result in ("9.8.7", PackageNotFoundError("agent-letter-bridge")):
+            with self.subTest(result=type(metadata_result).__name__), \
+                 patch("importlib.metadata.version", side_effect=metadata_result if isinstance(metadata_result, Exception) else None,
+                       return_value=metadata_result if isinstance(metadata_result, str) else None):
+                self.assertEqual(rest._package_version(), cli._version())
+                if isinstance(metadata_result, Exception):
+                    self.assertEqual(rest._package_version(), "source")
 
     def test_429_carries_retry_after_and_global(self):
         body = json.dumps({

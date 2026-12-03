@@ -14,12 +14,12 @@ _URL = "https://github.com/SimonMallas/agent-letter-bridge"
 
 
 def _package_version():
-    """Installed version. An uninstalled checkout still sends 0.5.0."""
+    """Use the installed version, or the CLI's marker for a source checkout."""
     try:
         from importlib.metadata import version
         return version("agent-letter-bridge")
     except Exception:  # noqa: BLE001 - any failure means "not installed"
-        return "0.5.0"
+        return "source"
 
 
 _VERSION = _package_version()
