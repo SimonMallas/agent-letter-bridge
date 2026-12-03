@@ -7,6 +7,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.7.5] — 2026-12-03
+
+- `alb --start` now says when the cmux workspace has no room for another pane and prints a foreground command and a new-tab command to use, where it previously said only that pane creation was not confirmed. It still makes one attempt and never types into an existing pane.
+- The Discord adapter's User-Agent reports `source` for an uninstalled checkout, where it previously reported a stale 0.5.0.
+- The README now names the project's category and brings its release and status wording up to date.
+
 ## [0.7.4] — 2026-12-01
 
 - `alb --health --json --root ROOT` is a bounded, read-only machine interface for an explicitly configured relay root. It reports `running`, `down`, `not_installed`, or `unknown` with a heartbeat age, without reading bridge configuration or contacting a platform.
