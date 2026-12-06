@@ -50,7 +50,7 @@ the reason.
 
 **4. A surface id for the ring — OPTIONAL.**
 
-Three transports ship. Choose with `ALB_NOTIFIER`; an unsupported value is
+Four transports ship. Choose with `ALB_NOTIFIER`; an unsupported value is
 **refused by name**, never silently defaulted.
 
 **cmux** (`ALB_NOTIFIER=cmux`, the default) — surface id from:
@@ -75,13 +75,54 @@ The ring is one `herdr agent prompt` call: Herdr pastes the line and presses
 return as a single submission. It refuses, before typing anything, a pane that
 is not a detected agent (`agent_not_found`) and an agent waiting at an approval
 or question dialog (`agent_blocked`); `alb --status` shows that code as the
-ring's reason and the letter waits. Proven live on Herdr 0.9.1: the same line
+ring's reason. A ring refused at a question is held and tried again every
+cycle, and rings once the agent is past the question (see "A question delays
+the bell" below). Proven live on Herdr 0.9.1: the same line
 sent to Claude Code's folder-trust dialog with type-then-return chose
 "No, exit" and closed the agent. Herdr cannot see the agent's input box, so a
 half-typed draft is still appended to, exactly as below. If more than one Herdr
 session runs, pin the server with `ALB_HERDR_SOCKET` (the `socket` column of
 `herdr session list`); unset, `herdr` resolves the server from the bridge's own
 environment.
+
+**Rex** (`ALB_NOTIFIER=rex`) — the full block id, such as
+`block:01a1fd81-0636-782d-9b70-ad605d3aff9a`, from:
+
+```sh
+rex block ls
+```
+
+or `echo $REX_BLOCK` inside the agent's pane. A label is refused: labels can be
+renamed or shared, and Rex never reuses a block id. The `rex` command must be
+on the bridge's `PATH`. Every call passes `--autostart=false`, so a ring never
+starts a Rex server.
+
+Before typing, the ring reads the block's program status. A program that
+reports itself blocked, at a permission prompt or a question, is refused
+(`agent_blocked`) and nothing is typed; `alb --status` shows the reason, and the
+ring is held and tried again every cycle until the agent is past the question.
+A missing block is `block_not_found` and no server is
+`server_not_running`. Proven live on Rex 0.1.0-preview.25 with Claude Code
+2.1.337, which reports its own status to Rex: at the folder-trust question,
+where "No, exit" is the highlighted choice, the ring was refused and the
+question stayed open; once Claude Code was idle, the line arrived and was
+submitted. A program that reports no status is rung as cmux and tmux ring it,
+and the status read and the typing are separate calls, so a program that
+becomes blocked between them can still receive the line. Rex cannot see the
+agent's input box either, so a half-typed draft is appended to, exactly as
+below. To use a server other than `rex`'s default, set `ALB_REX_SERVER` to a
+host label or address, as `rex -S` takes it.
+
+**A question delays the bell; it does not lose it.** Every letter needs a
+bell, so a ring refused with `agent_blocked` is kept in `state/ring-held.json`
+and tried again on each poll cycle (about every 25 seconds on Telegram when no
+messages arrive). It rings once, as soon as the agent is past its question. A
+newer letter rings for itself and replaces the hold, since one ring sends the
+agent to the whole inbox. If the held letter has already been read, nothing is
+rung. Only that refusal is held: Herdr and Rex both make it before typing
+anything. A ring that may have typed its line (a timeout, an unknown failure,
+or Rex's `enter_failed`, where the line was typed and Enter failed) is never
+repeated, because the agent could receive it twice.
 
 A typo in the key itself — `ALB_NOTIFER` — is also refused. An unread setting
 that appears to have worked is worse than an error, which is how a real
@@ -285,7 +326,7 @@ The ordering is the content. Do these in sequence.
 5. **Settle the webhook case.** `doctor` prints a read-only `getWebhookInfo`
    command; you run it in your own shell. If a webhook is set, the remedy is
    `deleteWebhook` or a token re-issue — polling cannot coexist with it.
-   **The ring requires a multiplexer** (cmux, tmux or Herdr) with a uniquely
+   **The ring requires a multiplexer** (cmux, tmux, Herdr or Rex) with a uniquely
    identified pane. v0.1 has no notifier that works without one.
 6. **Start it, then run the Day-0 test — inbound only.** A message from a listed
    sender must produce a letter. A message from an unknown sender must produce

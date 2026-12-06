@@ -254,15 +254,18 @@ deliberate: a bridge that starts wrong is harder to diagnose at 3am than one
 that will not start at all.
 
 **The ring is what makes the bridge live**, and it needs a multiplexer — cmux,
-tmux or Herdr, selected with `ALB_NOTIFIER`. Mail without a bell is a dead drop:
+tmux, Herdr or Rex, selected with `ALB_NOTIFIER`. Mail without a bell is a dead drop:
 delivered, safe, and unread until someone thinks to look. What the design
 guarantees is that the ring may *fail* without costing a letter — never that
 you would want to run without one. If you must (no multiplexer, an agent that
 sweeps on its own schedule), the bridge still delivers and `alb --status` says
 the ring is `disabled` rather than leaving you guessing. Adapters are small files behind a written contract
 ([`docs/adapter-contract.md`](docs/adapter-contract.md)). The Herdr adapter
-was proven against a live Herdr 0.9.1 workspace before it shipped — untested
-transports do not ship here.
+was proven against a live Herdr 0.9.1 workspace before it shipped, and the Rex
+adapter against a live Rex server with Claude Code — untested transports do not
+ship here. On Herdr and Rex the ring holds off while the agent is waiting at a
+question, so it cannot answer the question for you, and rings as soon as the
+question is gone.
 
 On Herdr, a read-only popup shows `alb --status` for one bridge:
 `herdr plugin install SimonMallas/agent-letter-bridge/herdr`, then put
@@ -359,7 +362,7 @@ or reload a running bridge.
 
 - **Python 3.11+.** Standard library only, zero third-party runtime
   dependencies.
-- **A terminal multiplexer — cmux, tmux or Herdr** — selected with `ALB_NOTIFIER`.
+- **A terminal multiplexer — cmux, tmux, Herdr or Rex** — selected with `ALB_NOTIFIER`.
   (Zellij rings through integrated mode: `letterbox ring`.)
   The ring types a line into a pane, so a pane must exist to type into.
   Expect to want this: without it mail lands durably and *nobody is told*.

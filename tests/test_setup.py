@@ -1599,8 +1599,8 @@ class TheTerminalBecomesTheBridge(Base):
         self.assertNotIn(f"--root {self.root}", text)
         self.assertFalse(any("start the bridge now" in q for q in console.asked))
 
-    def test_tmux_and_herdr_start_in_this_terminal(self):
-        for notifier in ("tmux", "herdr"):
+    def test_tmux_herdr_and_rex_start_in_this_terminal(self):
+        for notifier in ("tmux", "herdr", "rex"):
             _console, summary, here, panes = self._offer(
                 {"created": [], "kept": [], "ring": "configured",
                  "notifier": notifier, "delivers": True})

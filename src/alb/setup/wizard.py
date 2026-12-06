@@ -1073,7 +1073,7 @@ def _starts_in_this_terminal(summary, born):
 
     Inside cmux the existing question still starts a pane. An empty
     allowlist does not start. A plain terminal with no helper, and with
-    no tmux or Herdr notifier, only prints the command: nothing there
+    no tmux, Herdr or Rex notifier, only prints the command: nothing there
     would announce a message.
     """
     if born:
@@ -1084,7 +1084,7 @@ def _starts_in_this_terminal(summary, born):
     if not summary.get("delivers", True):
         return False
     notifier = (summary.get("notifier") or "").strip().lower()
-    return summary.get("ring") == "helper" or notifier in {"tmux", "herdr"}
+    return summary.get("ring") == "helper" or notifier in {"tmux", "herdr", "rex"}
 
 
 def _offer_resident(console, root, summary, cmux_born, bridge_running,
@@ -1163,7 +1163,7 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
         # command left a finished install with no bridge. When this terminal
         # can reach the bell, it becomes the bridge. A cmux pane still cannot
         # be rung from outside cmux, so that case stays printed. A plain
-        # terminal with no helper and no tmux or Herdr notifier stays printed
+        # terminal with no helper and no tmux, Herdr or Rex notifier stays printed
         # too: nothing there would announce the message.
         if starts_here:
             # Said here, before the replace. exec does not return, so the

@@ -32,7 +32,7 @@ HERDR = "herdr"
 RING_TIMEOUT = 10
 
 
-class HerdrRefused(Exception):
+class HerdrRefused(ring.RingRefused):
     """Herdr declined the prompt before writing it. The message is Herdr's
     own error code, so ring health names the reason (agent_blocked,
     agent_not_found, server_not_running) instead of a bare exit status."""

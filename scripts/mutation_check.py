@@ -39,6 +39,7 @@ MEDIA = ROOT / "src" / "alb" / "media" / "store.py"
 SLACK_WEB = ROOT / "src" / "alb" / "adapters" / "slack" / "web.py"
 CMUX = ROOT / "src" / "alb" / "adapters" / "cmux" / "transport.py"
 HERDR = ROOT / "src" / "alb" / "adapters" / "herdr" / "transport.py"
+REX = ROOT / "src" / "alb" / "adapters" / "rex" / "transport.py"
 BRIDGE = ROOT / "src" / "alb" / "bridge" / "run.py"
 RING_OUTCOME = ROOT / "src" / "alb" / "ring_outcome.py"
 HELPER_PROBE = ROOT / "src" / "alb" / "helper_probe.py"
@@ -601,8 +602,8 @@ EXTRA = {
         "                    for _p in published:\n                        ring.notify(transport, surface, mail / \"inbox\", _p)"),
     "a dead notifier never costs a letter": (
         BRIDGE, "tests.test_bridge",
-        "            except Exception as exc:\n                _record_ring(root, \"failing\", _ring_failure_reason(exc))",
-        "            except ZeroDivisionError as exc:\n                _record_ring(root, \"failing\", _ring_failure_reason(exc))"),
+        "            except Exception as exc:\n                reason = _ring_failure_reason(exc)",
+        "            except ZeroDivisionError as exc:\n                reason = _ring_failure_reason(exc)"),
     "a single ring timeout does not latch failing": (
         BRIDGE, "tests.test_mail_root",
         "RING_ATTEMPTS = 3",
@@ -623,8 +624,12 @@ EXTRA = {
         '"chat_id": str(message["chat"]["id"]),'),
     "ring failure is recorded, not merely swallowed": (
         BRIDGE, "tests.test_bridge",
-        '        _record_ring(root, "failing", _ring_failure_reason(exc))',
-        "        pass"),
+        '                _record_ring(root, "failing", reason)',
+        "                pass"),
+    "a held ring that then fails is recorded": (
+        BRIDGE, "tests.test_held_ring",
+        '        _release_held(root)\n        _record_ring(root, "failing", _ring_failure_reason(exc))',
+        '        _release_held(root)\n        pass'),
     "offset persists only after the platform accepts": (
         TG, "tests.test_telegram_adapter",
         "            self._save_offset()\n        except urllib.error.HTTPError as exc:",
@@ -781,10 +786,11 @@ EXTRA = {
         '_run([self._binary, "send-keys", "-t", surface, line])'),
     "herdr is a selectable notifier": (
         BRIDGE, "tests.test_bridge",
-        'NOTIFIERS = ("cmux", "tmux", "herdr")', 'NOTIFIERS = ("cmux", "tmux")'),
+        'NOTIFIERS = ("cmux", "tmux", "herdr", "rex")', 'NOTIFIERS = ("cmux", "tmux", "rex")'),
     "the herdr socket key is read": (
         BRIDGE, "tests.test_herdr_adapter",
-        '"ALB_BUS_BINARY", "ALB_HERDR_SOCKET")', '"ALB_BUS_BINARY")'),
+        '"ALB_BUS_BINARY", "ALB_HERDR_SOCKET", "ALB_REX_SERVER")',
+        '"ALB_BUS_BINARY", "ALB_REX_SERVER")'),
     "selecting herdr rings through herdr": (
         CLI, "tests.test_herdr_adapter",
         '    elif config.get("ALB_NOTIFIER") == "herdr":', '    elif False:'),
@@ -807,6 +813,55 @@ EXTRA = {
     "the herdr ring cannot hang": (
         HERDR, "tests.test_notifier_bounds",
         'timeout=RING_TIMEOUT, env=env)', 'env=env)'),
+    "rex is a selectable notifier": (
+        BRIDGE, "tests.test_bridge",
+        'NOTIFIERS = ("cmux", "tmux", "herdr", "rex")', 'NOTIFIERS = ("cmux", "tmux", "herdr")'),
+    "the rex server key is read": (
+        BRIDGE, "tests.test_rex_adapter",
+        '"ALB_BUS_BINARY", "ALB_HERDR_SOCKET", "ALB_REX_SERVER")',
+        '"ALB_BUS_BINARY", "ALB_HERDR_SOCKET")'),
+    "selecting rex rings through rex": (
+        CLI, "tests.test_rex_adapter",
+        '    elif config.get("ALB_NOTIFIER") == "rex":', '    elif False:'),
+    "a blocked rex agent is refused": (
+        REX, "tests.test_rex_adapter",
+        '            raise RexRefused(ring.AGENT_BLOCKED)', '            pass'),
+    "a rex ring never starts a server": (
+        REX, "tests.test_rex_adapter",
+        'argv = [self._binary, "--autostart=false"]', 'argv = [self._binary]'),
+    "a rex ring needs a full block id": (
+        REX, "tests.test_rex_adapter",
+        'if not surface.startswith("block:"):', 'if False:'),
+    "an unreadable rex status fails closed": (
+        REX, "tests.test_rex_adapter",
+        '            raise RexRefused("status_unreadable") from exc', '            return False'),
+    "the rex payload cannot be read as an option": (
+        REX, "tests.test_rex_adapter",
+        'self._call("send", "-b", surface, "--", line)', 'self._call("send", "-b", surface, line)'),
+    "a ring refused at a question is held": (
+        BRIDGE, "tests.test_held_ring",
+        '                    _hold_ring(root, published[-1])', '                    pass'),
+    "a held ring is tried again": (
+        BRIDGE, "tests.test_held_ring",
+        '        _ring_held(transport, surface, root, mail)', '        pass'),
+    "only a question holds a ring": (
+        NOTIFY, "tests.test_held_ring",
+        'return isinstance(exc, RingRefused) and str(exc) == AGENT_BLOCKED',
+        'return isinstance(exc, RingRefused)'),
+    "a held ring rings once": (
+        BRIDGE, "tests.test_held_ring",
+        "        _release_held(root)\n        _record_ring(root, \"ok\", \"typed into the agent's pane after its question\")",
+        "        _record_ring(root, \"ok\", \"typed into the agent's pane after its question\")"),
+    "a held letter already read is not announced": (
+        BRIDGE, "tests.test_held_ring",
+        "        # The agent has already read or filed it: there is nothing to announce.\n        _release_held(root)",
+        "        # The agent has already read or filed it: there is nothing to announce.\n        pass"),
+    "a missed rex enter is not a refusal": (
+        REX, "tests.test_rex_adapter",
+        '            raise RexNotSubmitted(f"enter_failed: {exc}") from exc', '            raise'),
+    "the rex ring cannot hang": (
+        REX, "tests.test_notifier_bounds",
+        '                          timeout=RING_TIMEOUT)', '                          )'),
     "the platform destination field takes precedence": (
         SEND, "tests.test_send",
         'DESTINATION_KEYS = ("telegram_chat_id", "chat_id")',

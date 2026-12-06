@@ -23,6 +23,28 @@ from alb.letter import store
 DOORBELL_LINE = "you have new mail: check the bridge inbox"
 
 
+# The one refusal the bridge rings again for: the agent was waiting at a
+# question. Herdr and Rex both report it before typing anything.
+AGENT_BLOCKED = "agent_blocked"
+
+
+def held_for_the_agent(exc):
+    """True when a ring was refused only because the agent was at a question,
+    so nothing was typed and the same ring can safely be tried again."""
+    return isinstance(exc, RingRefused) and str(exc) == AGENT_BLOCKED
+
+
+class RingRefused(Exception):
+    """The transport refused BEFORE typing anything, and can prove it.
+
+    Only this kind of failure may be rung again later: a ring that typed the
+    line and then failed (or timed out) may already be in front of the agent,
+    and replaying it could submit it twice. Every letter needs a bell, so a
+    ring refused because the agent was at a question is held and tried again
+    once the question is gone.
+    """
+
+
 class NoTargetSurface(Exception):
     """Identity uncertainty fails closed: no surface, no ring.
 

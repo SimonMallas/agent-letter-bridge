@@ -56,6 +56,7 @@ import time
 
 from alb.adapters.cmux import transport as cmux_transport
 from alb.adapters.herdr import transport as herdr_transport
+from alb.adapters.rex import transport as rex_transport
 from alb.adapters.tmux import transport as tmux_transport
 from alb.adapters.telegram import api
 from alb.bridge import run, singleton
@@ -622,6 +623,9 @@ def main(argv=None):
     elif config.get("ALB_NOTIFIER") == "herdr":
         transport = herdr_transport.Herdr(
             socket=config.get("ALB_HERDR_SOCKET", ""))
+    elif config.get("ALB_NOTIFIER") == "rex":
+        transport = rex_transport.Rex(
+            server=config.get("ALB_REX_SERVER", ""))
     else:
         transport = cmux_transport.Cmux()
     surface = config.get("ALB_SURFACE", "")

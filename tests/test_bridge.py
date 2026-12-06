@@ -79,6 +79,12 @@ class Config(unittest.TestCase):
         self.assertEqual(config["ALB_NOTIFIER"], "herdr")
         self.assertEqual(config["ALB_HERDR_SOCKET"], "/s.sock")
 
+    def test_rex_can_be_selected_with_a_pinned_server(self):
+        self._write("ALB_TOKEN=1:x\nALB_NOTIFIER=rex\nALB_REX_SERVER=mini\n")
+        config = run.load_config(self.path)
+        self.assertEqual(config["ALB_NOTIFIER"], "rex")
+        self.assertEqual(config["ALB_REX_SERVER"], "mini")
+
     def test_an_unsupported_notifier_is_refused_by_name(self):
         """Naming a transport we do not have must fail loudly. The dogfood
         install set a notifier nothing read, believed it had selected one, and

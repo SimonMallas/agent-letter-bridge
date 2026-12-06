@@ -7,7 +7,7 @@ that must never vary. Both lists are explicit.
 
 Platform (Telegram / Slack / Discord) · seat identity · lock target name · state and
 env paths · allowlist contents · token · poll cadence *within validated
-bounds* · notification transport (cmux / tmux / herdr / none) · store layout
+bounds* · notification transport (cmux / tmux / herdr / rex / none) · store layout
 root.
 
 ## Must stay FIXED

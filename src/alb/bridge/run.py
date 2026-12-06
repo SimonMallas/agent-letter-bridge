@@ -11,6 +11,7 @@ import stat
 import subprocess
 import time
 
+from alb.letter import store
 from alb.notifier import ring
 from alb.poller import loop
 from alb.ring_outcome import Classification, classify as classify_ring
@@ -28,12 +29,12 @@ REQUIRED = ("ALB_TOKEN",)
 # key that looks like it did something is worse than one that errors.
 KNOWN = ("ALB_TOKEN", "ALB_SURFACE", "ALB_FROM", "ALB_TO", "ALB_NOTIFIER",
          "ALB_MAIL_ROOT", "ALB_PLATFORM", "ALB_APP_TOKEN",
-         "ALB_BUS_BINARY", "ALB_HERDR_SOCKET")
+         "ALB_BUS_BINARY", "ALB_HERDR_SOCKET", "ALB_REX_SERVER")
 
 # Transports that exist. Naming one that does not is refused rather than
 # defaulted, because defaulting is what let a deployment believe it had
 # selected tmux for days while nothing read the setting.
-NOTIFIERS = ("cmux", "tmux", "herdr")
+NOTIFIERS = ("cmux", "tmux", "herdr", "rex")
 
 # Platforms that exist. Absent means telegram, the only one this file used to
 # know. Naming one that does not is refused rather than defaulted.
@@ -447,6 +448,63 @@ def _record_ring(root, state, reason):
         {"state": state, "reason": reason, "at": time.time()}))
 
 
+HELD_RING = "ring-held.json"
+
+
+def _held_path(root):
+    return pathlib.Path(root) / "state" / HELD_RING
+
+
+def _hold_ring(root, letter_id):
+    """Every letter needs a bell. A ring refused because the agent was at a
+    question typed nothing, so it is kept here and tried again each cycle."""
+    path = _held_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_private(path, json.dumps({"letter_id": letter_id, "at": time.time()}))
+
+
+def _release_held(root):
+    try:
+        _held_path(root).unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _held_letter(root):
+    try:
+        held = json.loads(_held_path(root).read_text(encoding="utf-8"))
+        letter_id = held["letter_id"]
+    except FileNotFoundError:
+        return None
+    except (ValueError, KeyError, TypeError, OSError):
+        # An unreadable hold must not ring a guessed letter, nor stay forever.
+        _release_held(root)
+        return None
+    return letter_id if isinstance(letter_id, str) and letter_id else None
+
+
+def _ring_held(transport, surface, root, mail):
+    """Try a held ring again. Rings as soon as the agent is past its question."""
+    letter_id = _held_letter(root)
+    if letter_id is None or not surface:
+        return
+    try:
+        ring.notify(transport, surface, mail / "inbox", letter_id)
+    except store.NoSuchLetter:
+        # The agent has already read or filed it: there is nothing to announce.
+        _release_held(root)
+        _record_ring(root, "ok", "held letter was read before the ring")
+    except Exception as exc:
+        if ring.held_for_the_agent(exc):
+            return  # still at the question; the hold and its health stand
+        # Anything else is not proven harmless to repeat. Stop here.
+        _release_held(root)
+        _record_ring(root, "failing", _ring_failure_reason(exc))
+    else:
+        _release_held(root)
+        _record_ring(root, "ok", "typed into the agent's pane after its question")
+
+
 def run_once(platform, transport, surface, root,
              sender="telegram-bridge", recipient="agent", mail_root=None,
              bus_binary=None):
@@ -479,6 +537,8 @@ def run_once(platform, transport, surface, root,
 
     _ring_new(published, transport, surface, root, mail, integrated,
               recipient, bus_binary)
+    if not published and not integrated:
+        _ring_held(transport, surface, root, mail)
 
     # Tell the platform only now: every letter in this batch is durably on
     # disk, so it is safe for the platform to forget them. Acking internally
@@ -543,8 +603,17 @@ def _ring_new(published, transport, surface, root, mail, integrated,
                 else:
                     ring.notify(transport, surface, mail / "inbox", published[-1])
             except Exception as exc:
-                _record_ring(root, "failing", _ring_failure_reason(exc))
+                reason = _ring_failure_reason(exc)
+                if not integrated and ring.held_for_the_agent(exc):
+                    # One ring covers the whole inbox, so only the newest
+                    # letter is held.
+                    _hold_ring(root, published[-1])
+                    reason += "; will ring again when the agent is past its question"
+                else:
+                    _release_held(root)
+                _record_ring(root, "failing", reason)
             else:
                 # What the helper can know: the doorbell was typed into the agent's
                 # pane. Not that the agent's app submitted it, or that anyone read it.
+                _release_held(root)
                 _record_ring(root, "ok", "typed into the agent's pane")
