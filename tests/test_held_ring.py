@@ -364,6 +364,40 @@ class AnUnconfirmedOrUnreadableHoldIsNeverRevived(Base):
         self.assertIn("unconfirmed", self.health()["reason"])
 
 
+class TheReportSurvivesASecondCrash(Base):
+    """The report about a dropped hold is written before the hold is removed,
+    so a bridge killed while reporting reports again on restart."""
+
+    def _killed_while_reporting_then_restarted(self):
+        def killed(*args, **kwargs):
+            raise SystemExit("bridge killed while writing ring health")
+
+        with mock.patch.object(run, "_record_ring", killed):
+            with self.assertRaises(SystemExit):
+                self.cycle(Scripted(None))
+        restarted = Scripted(None)
+        self.cycle(restarted)
+        return restarted
+
+    def test_unconfirmed_is_still_reported(self):
+        self.message(1)
+        self.cycle(Scripted(blocked()))
+        with self.assertRaises(SystemExit):
+            self.cycle(Crashing(None))
+        restarted = self._killed_while_reporting_then_restarted()
+        self.assertEqual(restarted.attempts, 0)
+        self.assertIn("unconfirmed", self.health()["reason"])
+        self.assertIsNone(self.held())
+
+    def test_unreadable_is_still_reported(self):
+        (self.root / "state").mkdir(exist_ok=True)
+        (self.root / "state" / run.HELD_RING).write_text("{not json", encoding="utf-8")
+        restarted = self._killed_while_reporting_then_restarted()
+        self.assertEqual(restarted.attempts, 0)
+        self.assertIn("unreadable", self.health()["reason"])
+        self.assertIsNone(self.held())
+
+
 class TheRealRexTransport(Base):
     """Through the Rex adapter, with only rex itself replaced: blocked at the
     first ring, idle at the second."""

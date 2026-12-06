@@ -487,7 +487,8 @@ def _read_hold(root):
     A hold that was under way when the bridge stopped, or that is not exactly
     the shape written here, is dropped and its letters are never rung again
     nor carried into a new hold: its line may already be in the pane, and a
-    ring is never repeated on a guess."""
+    ring is never repeated on a guess. The report is written BEFORE the hold
+    is removed, so a bridge killed in between reports it again on restart."""
     try:
         held = json.loads(_held_path(root).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -500,12 +501,14 @@ def _read_hold(root):
     if (not isinstance(letters, list) or not letters
             or not all(isinstance(i, str) and i for i in letters)
             or not isinstance(attempting, bool)):
-        _release_held(root)
-        return [], UNREADABLE_HOLD
-    if attempting:
-        _release_held(root)
-        return [], UNCONFIRMED_HOLD
-    return letters, None
+        problem = UNREADABLE_HOLD
+    elif attempting:
+        problem = UNCONFIRMED_HOLD
+    else:
+        return letters, None
+    _record_ring(root, "failing", problem)
+    _release_held(root)
+    return [], problem
 
 
 def _with_earlier(reason, problem):
@@ -517,9 +520,7 @@ def _ring_held(transport, surface, root, mail):
     question, for the newest held letter still waiting in the inbox."""
     if not surface:
         return
-    letters, problem = _read_hold(root)
-    if problem:
-        _record_ring(root, "failing", problem)
+    letters, _ = _read_hold(root)
     if not letters:
         return
     _write_hold(root, letters, attempting=True)

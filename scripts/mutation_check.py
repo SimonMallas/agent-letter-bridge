@@ -858,7 +858,8 @@ EXTRA = {
         '                _write_hold(root, held, attempting=True)', '                pass'),
     "a ring under way at a crash is reported, never repeated": (
         BRIDGE, "tests.test_held_ring",
-        '    if attempting:\n        _release_held(root)', '    if False:\n        _release_held(root)'),
+        '    elif attempting:\n        problem = UNCONFIRMED_HOLD',
+        '    elif False:\n        problem = UNCONFIRMED_HOLD'),
     "an older held letter still gets its bell": (
         BRIDGE, "tests.test_held_ring",
         '            gone.append(letter_id)  # already read or filed; try an older one\n            continue',
@@ -872,14 +873,18 @@ EXTRA = {
         '            or not isinstance(attempting, bool)):', '            or False):'),
     "an unconfirmed hold is never carried into a new one": (
         BRIDGE, "tests.test_held_ring",
-        '        return [], UNCONFIRMED_HOLD', '        return letters, UNCONFIRMED_HOLD'),
+        '    return [], problem', '    return letters, problem'),
     "an earlier hold problem stays in the next ring's health": (
         BRIDGE, "tests.test_held_ring",
         '    return f"{reason} (earlier: {problem})" if problem else reason', '    return reason'),
     "a dropped hold is said": (
         BRIDGE, "tests.test_held_ring",
-        '    if problem:\n        _record_ring(root, "failing", problem)',
-        '    if problem:\n        pass'),
+        '    _record_ring(root, "failing", problem)\n    _release_held(root)',
+        '    _release_held(root)'),
+    "a dropped hold is reported before it is removed": (
+        BRIDGE, "tests.test_held_ring",
+        '    _record_ring(root, "failing", problem)\n    _release_held(root)',
+        '    _release_held(root)\n    _record_ring(root, "failing", problem)'),
     "a held ring is tried again": (
         BRIDGE, "tests.test_held_ring",
         '        _ring_held(transport, surface, root, mail)', '        pass'),
