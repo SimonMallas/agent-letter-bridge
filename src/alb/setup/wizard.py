@@ -1559,6 +1559,11 @@ def _offer_ring(console, panes, summary):
         # and only an exact id from the list is accepted.
         surface = pasted[0]
         for entry in panes:
+            if entry.get("id") == surface and entry.get("own"):
+                console.say("  that is this setup terminal. The bridge runs here, so a")
+                console.say("  line typed here would not reach your agent. Paste the id")
+                console.say("  of the pane your agent is in.")
+                return "", ""
             if entry.get("id") == surface:
                 summary["ring"] = "configured"
                 notifier = entry.get("notifier") or ""

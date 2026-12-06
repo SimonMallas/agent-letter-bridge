@@ -393,7 +393,8 @@ secret half. Do not ask the person to come back and say the paste is done.
   by its absolute path when it is in a venv. A bare `alb --init` there names
   no seat, so the wizard asks for the agent's name, and a blank answer keeps
   the bridge's own folder. Its pane list says what each Rex pane runs, and
-  marks its own pane `(this terminal)`. When this terminal already has both
+  marks its own pane `(this terminal)` and refuses it, because the bridge
+  runs there. When this terminal already has both
   Letterbox variables, the program after `--` is the env line above instead.
   Do not add Rex flags this page does not show.
 - **tmux, Zellij, Herdr.** Open a new pane in the same window and run the

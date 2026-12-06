@@ -850,6 +850,24 @@ class TheRingAsksForItsSurface(Base):
         self.assertIn("ALB_NOTIFIER=rex", env)
         self.assertEqual(result.get("ring"), "configured")
 
+    def test_the_setup_terminal_itself_is_refused(self):
+        """On Rex this terminal becomes the bridge: a bell typed here would
+        never reach the agent, whether the id is bare or a whole line."""
+        own = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+        agent = "block:01a24ca8-defd-7a39-928b-5f705cf30ddc"
+        panes = [{"id": agent, "label": "s shell, running claude-code", "notifier": "rex"},
+                 {"id": own, "label": "s bridge-setup (this terminal)", "notifier": "rex",
+                  "own": True}]
+        for n, paste in enumerate((own, f"{own}  [rex] s bridge-setup (this terminal)")):
+            with self.subTest(paste=paste):
+                self.root = pathlib.Path(self.tmp.name) / f"alb-own-{n}"
+                console, result = self.run_init(answers=["print", paste], panes=panes)
+                env = (self.root / "bridge.env").read_text(encoding="utf-8")
+                self.assertNotIn("ALB_SURFACE", env)
+                self.assertNotIn("ALB_NOTIFIER", env)
+                self.assertNotEqual(result.get("ring"), "configured")
+                self.assertIn("this setup terminal", console.transcript)
+
     def test_a_line_whose_first_word_is_not_listed_is_refused(self):
         block = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
         console, result = self.run_init(

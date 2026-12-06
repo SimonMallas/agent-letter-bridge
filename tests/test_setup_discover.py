@@ -226,6 +226,11 @@ class RexLabelsSayWhatRunsThere(unittest.TestCase):
         labels = self.panes({}, own=self.SETUP)
         self.assertEqual(labels[self.SETUP], "bell-test shell (this terminal)")
         self.assertEqual(labels[self.AGENT], "eager-canyon agent")
+        with mock.patch.dict(discover.os.environ, {"REX_BLOCK": self.SETUP}):
+            with mock.patch.object(discover.subprocess, "run",
+                                   side_effect=rex_run([], status={})):
+                own = {p["id"]: p.get("own", False) for p in discover.list_panes("rex")}
+        self.assertEqual(own, {self.SETUP: True, self.AGENT: False})
 
     def test_an_unreadable_or_odd_status_adds_nothing(self):
         for answer in ("not json", '{"records": "x"}', '{"records": [{"app": "a b; rm"}]}',

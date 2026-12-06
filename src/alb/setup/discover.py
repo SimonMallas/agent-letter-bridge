@@ -192,9 +192,13 @@ def _rex_blocks():
                 running = _rex_running(block_id)
                 if running:
                     label += f", running {running}"
+                entry = {"id": block_id, "label": label}
                 if block_id == own:
-                    label += " (this terminal)"
-                panes.append({"id": block_id, "label": label})
+                    # Setup's own pane becomes the bridge on Rex: the wizard
+                    # refuses it, and the label says why it is there.
+                    entry["label"] += " (this terminal)"
+                    entry["own"] = True
+                panes.append(entry)
     return panes
 
 

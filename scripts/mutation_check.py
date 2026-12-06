@@ -512,6 +512,13 @@ EXTRA = {
     "a missed pane paste is told to paste the pane id": (
         WIZARD, "tests.test_setup",
         '        if summary.get("panes_offered"):', '        if False:'),
+    "setup refuses its own rex pane": (
+        WIZARD, "tests.test_setup",
+        '            if entry.get("id") == surface and entry.get("own"):',
+        '            if False:'),
+    "discovery flags setup's own rex pane": (
+        DISCOVER, "tests.test_setup_discover",
+        '                    entry["own"] = True', '                    entry["own"] = False'),
     "a failed rex call offers no panes": (
         DISCOVER, "tests.test_setup_discover",
         '    if result.returncode != 0:\n        return None', '    if False:\n        return None'),
