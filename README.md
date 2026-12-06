@@ -264,7 +264,7 @@ the ring is `disabled` rather than leaving you guessing. Adapters are small file
 was proven against a live Herdr 0.9.1 workspace before it shipped, and the Rex
 adapter against a live Rex server with Claude Code — untested transports do not
 ship here. On Herdr and Rex the ring holds off while the agent reports it is waiting at a
-question, so a question already showing is not answered for you, and the ring
+question, so a question it reports is not answered for you, and the ring
 comes as soon as the question is gone. The check and the typing are two steps,
 so a question that opens in the instant between them can still be answered.
 
