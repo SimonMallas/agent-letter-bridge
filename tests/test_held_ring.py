@@ -68,7 +68,8 @@ class Base(unittest.TestCase):
         return json.loads((self.root / "state" / "ring-health.json").read_text())
 
     def held(self):
-        return run._held_letter(self.root)
+        hold = run._load_hold(self.root)
+        return hold[0] if hold else None
 
 
 class AQuestionDelaysTheBellItDoesNotLoseIt(Base):
@@ -77,7 +78,7 @@ class AQuestionDelaysTheBellItDoesNotLoseIt(Base):
         self.message(1)
         published = self.cycle(t)
         self.assertEqual(t.rung, [])
-        self.assertEqual(self.held(), published[-1])
+        self.assertEqual(self.held(), [published[-1]])
         self.assertEqual(self.health()["state"], "failing")
         self.assertIn("agent_blocked", self.health()["reason"])
         self.assertIn("will ring again", self.health()["reason"])
@@ -127,13 +128,13 @@ class AQuestionDelaysTheBellItDoesNotLoseIt(Base):
         self.cycle(t)
         self.assertEqual(len(t.rung), 1, "the hold must not ring a second time")
 
-    def test_a_new_blocked_letter_holds_the_newest(self):
+    def test_a_second_blocked_letter_is_held_with_the_first(self):
         t = Scripted(blocked(), blocked())
         self.message(1)
-        self.cycle(t)
+        first = self.cycle(t)
         self.message(2)
         second = self.cycle(t)
-        self.assertEqual(self.held(), second[-1])
+        self.assertEqual(self.held(), [first[-1], second[-1]])
 
     def test_a_herdr_question_is_held_the_same_way(self):
         t = Scripted(herdr_transport.HerdrRefused(ring.AGENT_BLOCKED), None)
@@ -224,6 +225,72 @@ class TheHeldLetterMustStillBeWaiting(Base):
         self.cycle(Scripted(blocked()))
         mode = (self.root / "state" / run.HELD_RING).stat().st_mode & 0o777
         self.assertEqual(mode, 0o600)
+
+
+class Crashing(Scripted):
+    """The line reaches the pane, then the bridge dies before deliver returns."""
+
+    def deliver(self, surface, line):
+        super().deliver(surface, line)
+        raise SystemExit("bridge killed after the ring reached the pane")
+
+
+class NoBellTwiceAndNoneLost(Base):
+    def test_a_crash_after_a_held_ring_does_not_ring_it_again(self):
+        self.message(1)
+        self.cycle(Scripted(blocked()))
+        crashing = Crashing(None)
+        with self.assertRaises(SystemExit):
+            self.cycle(crashing)
+        self.assertEqual(len(crashing.rung), 1)
+        restarted = Scripted(None)
+        self.cycle(restarted)
+        self.assertEqual(restarted.attempts, 0, "the restart rang the same bell again")
+        self.assertEqual(self.health()["state"], "failing")
+        self.assertIn("unconfirmed", self.health()["reason"])
+
+    def test_a_crash_after_a_new_letters_ring_does_not_replay_the_old_hold(self):
+        self.message(1)
+        self.cycle(Scripted(blocked()))
+        self.message(2)
+        with self.assertRaises(SystemExit):
+            self.cycle(Crashing(None))
+        restarted = Scripted(None)
+        self.cycle(restarted)
+        self.assertEqual(restarted.attempts, 0, "the restart rang the old hold again")
+
+    def test_an_older_held_letter_still_gets_its_bell(self):
+        """Two letters arrive while the agent is at a question; only the newer
+        one is read. The older one still needs its bell."""
+        t = Scripted(blocked(), blocked(), None)
+        self.message(1)
+        first = self.cycle(t)[-1]
+        self.message(2)
+        second = self.cycle(t)[-1]
+        processed = self.root / "processed"
+        processed.mkdir(exist_ok=True)
+        for path in (self.root / "inbox").iterdir():
+            if second in path.name:
+                path.rename(processed / path.name)
+        self.assertTrue(any(first in p.name for p in (self.root / "inbox").iterdir()))
+        self.cycle(t)
+        self.assertEqual(len(t.rung), 1)
+        self.assertEqual(self.health()["state"], "ok")
+
+    def test_a_hold_of_the_wrong_shape_is_dropped_and_said(self):
+        for body in ('{"letter_id": null}', '{"letter_id": ""}', '{"letters": null}',
+                     '{"letters": []}', '{"letters": [null]}', '{"letters": "x"}',
+                     '[]', '"x"'):
+            with self.subTest(body=body):
+                (self.root / "state").mkdir(exist_ok=True)
+                hold = self.root / "state" / run.HELD_RING
+                hold.write_text(body, encoding="utf-8")
+                t = Scripted(None)
+                self.cycle(t)
+                self.assertEqual(t.rung, [])
+                self.assertFalse(hold.exists(), body)
+                self.assertEqual(self.health()["state"], "failing")
+                self.assertIn("unreadable", self.health()["reason"])
 
 
 class TheRealRexTransport(Base):

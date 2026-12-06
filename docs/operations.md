@@ -106,9 +106,11 @@ A missing block is `block_not_found` and no server is
 2.1.337, which reports its own status to Rex: at the folder-trust question,
 where "No, exit" is the highlighted choice, the ring was refused and the
 question stayed open; once Claude Code was idle, the line arrived and was
-submitted. A program that reports no status is rung as cmux and tmux ring it,
-and the status read and the typing are separate calls, so a program that
-becomes blocked between them can still receive the line. Rex cannot see the
+submitted. A program that reports no status is rung as cmux and tmux ring it.
+The status read, the typing and Enter are three separate calls, so a program
+that opens a question in between can still receive the line, and Enter can
+answer that question; the check narrows that window to milliseconds but cannot
+close it. Rex cannot see the
 agent's input box either, so a half-typed draft is appended to, exactly as
 below. To use a server other than `rex`'s default, set `ALB_REX_SERVER` to a
 host label or address, as `rex -S` takes it.
@@ -116,13 +118,17 @@ host label or address, as `rex -S` takes it.
 **A question delays the bell; it does not lose it.** Every letter needs a
 bell, so a ring refused with `agent_blocked` is kept in `state/ring-held.json`
 and tried again on each poll cycle (about every 25 seconds on Telegram when no
-messages arrive). It rings once, as soon as the agent is past its question. A
-newer letter rings for itself and replaces the hold, since one ring sends the
-agent to the whole inbox. If the held letter has already been read, nothing is
-rung. Only that refusal is held: Herdr and Rex both make it before typing
-anything. A ring that may have typed its line (a timeout, an unknown failure,
-or Rex's `enter_failed`, where the line was typed and Enter failed) is never
-repeated, because the agent could receive it twice.
+messages arrive). It rings once, as soon as the agent is past its question.
+Every letter refused this way is kept, so if the newest is read and an older
+one is not, the bell still rings for the older one; once all of them have been
+read, nothing is rung. A newer letter that rings for itself clears the hold,
+since one ring sends the agent to the whole inbox. Only that refusal is held:
+Herdr and Rex both make it before typing anything. A ring that may have typed
+its line (a timeout, an unknown failure, or Rex's `enter_failed`, where the
+line was typed and Enter failed) is never repeated, because the agent could
+receive it twice. For the same reason, if the bridge stops during a ring that
+covers held letters, the restart reports that ring as unconfirmed in
+`alb --status` instead of ringing it again.
 
 A typo in the key itself — `ALB_NOTIFER` — is also refused. An unread setting
 that appears to have worked is worse than an error, which is how a real

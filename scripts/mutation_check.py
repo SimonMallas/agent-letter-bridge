@@ -628,8 +628,8 @@ EXTRA = {
         "                pass"),
     "a held ring that then fails is recorded": (
         BRIDGE, "tests.test_held_ring",
-        '        _release_held(root)\n        _record_ring(root, "failing", _ring_failure_reason(exc))',
-        '        _release_held(root)\n        pass'),
+        '            _release_held(root)\n            _record_ring(root, "failing", _ring_failure_reason(exc))',
+        '            _release_held(root)\n            pass'),
     "offset persists only after the platform accepts": (
         TG, "tests.test_telegram_adapter",
         "            self._save_offset()\n        except urllib.error.HTTPError as exc:",
@@ -840,7 +840,31 @@ EXTRA = {
         'self._call("send", "-b", surface, "--", line)', 'self._call("send", "-b", surface, line)'),
     "a ring refused at a question is held": (
         BRIDGE, "tests.test_held_ring",
-        '                    _hold_ring(root, published[-1])', '                    pass'),
+        '                    _write_hold(root, held + [i for i in published if i not in held])',
+        '                    pass'),
+    "every letter refused at a question is kept, not only the newest": (
+        BRIDGE, "tests.test_held_ring",
+        'held + [i for i in published if i not in held]', 'list(published)'),
+    "a held ring is marked under way before it rings": (
+        BRIDGE, "tests.test_held_ring",
+        '    _write_hold(root, letters, attempting=True)', '    pass'),
+    "a new ring marks old holds under way first": (
+        BRIDGE, "tests.test_held_ring",
+        '                _write_hold(root, held, attempting=True)', '                pass'),
+    "a ring under way at a crash is reported, never repeated": (
+        BRIDGE, "tests.test_held_ring",
+        '    if attempting:\n        _release_held(root)', '    if False:\n        _release_held(root)'),
+    "an older held letter still gets its bell": (
+        BRIDGE, "tests.test_held_ring",
+        '            gone.append(letter_id)  # already read or filed; try an older one\n            continue',
+        '            gone.append(letter_id)  # already read or filed; try an older one\n            break'),
+    "a hold of the wrong shape is dropped": (
+        BRIDGE, "tests.test_held_ring",
+        '            or not all(isinstance(i, str) and i for i in letters)):', '            or False):'),
+    "a dropped hold is said": (
+        BRIDGE, "tests.test_held_ring",
+        '        _record_ring(root, "failing", "held ring state unreadable; dropped, not rung")',
+        '        pass'),
     "a held ring is tried again": (
         BRIDGE, "tests.test_held_ring",
         '        _ring_held(transport, surface, root, mail)', '        pass'),
@@ -852,10 +876,10 @@ EXTRA = {
         BRIDGE, "tests.test_held_ring",
         "        _release_held(root)\n        _record_ring(root, \"ok\", \"typed into the agent's pane after its question\")",
         "        _record_ring(root, \"ok\", \"typed into the agent's pane after its question\")"),
-    "a held letter already read is not announced": (
+    "held letters already read are not announced": (
         BRIDGE, "tests.test_held_ring",
-        "        # The agent has already read or filed it: there is nothing to announce.\n        _release_held(root)",
-        "        # The agent has already read or filed it: there is nothing to announce.\n        pass"),
+        '    _release_held(root)\n    _record_ring(root, "ok", "held letters were all read before the ring")',
+        '    _record_ring(root, "ok", "held letters were all read before the ring")'),
     "a missed rex enter is not a refusal": (
         REX, "tests.test_rex_adapter",
         '            raise RexNotSubmitted(f"enter_failed: {exc}") from exc', '            raise'),

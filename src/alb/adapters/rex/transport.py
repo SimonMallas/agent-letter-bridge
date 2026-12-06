@@ -70,9 +70,11 @@ class Rex:
     appends to it, and Enter submits the combination. The status check
     protects a dialog; it does not protect a human's draft.
 
-    The status read and the typing are separate calls, so a program that
-    becomes blocked in between can still receive the line. And a program that
-    reports no status at all is rung as cmux and tmux would ring it.
+    The status read, the typing and Enter are three separate calls, so a
+    program that opens a question in between can still receive the line, and
+    Enter can answer it. The check narrows that window; only a guarded send in
+    Rex itself could close it. A program that reports no status at all is rung
+    as cmux and tmux would ring it.
 
     A server pins which Rex server is used: a host label or address, as
     `rex -S` takes it. Without one, `rex` uses its own default server.

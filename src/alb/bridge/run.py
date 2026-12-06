@@ -455,12 +455,19 @@ def _held_path(root):
     return pathlib.Path(root) / "state" / HELD_RING
 
 
-def _hold_ring(root, letter_id):
+def _write_hold(root, letters, attempting=False):
     """Every letter needs a bell. A ring refused because the agent was at a
-    question typed nothing, so it is kept here and tried again each cycle."""
+    question typed nothing, so its letters are kept here and the bell is tried
+    again each cycle. Every such letter is kept: if only the newest is read,
+    an older one still needs the bell.
+
+    attempting is written BEFORE a ring that covers held letters. If the
+    bridge dies during that ring, the line may already be in the pane, so a
+    restart finding it set reports the ring unconfirmed and never repeats it.
+    """
     path = _held_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_private(path, json.dumps({"letter_id": letter_id, "at": time.time()}))
+    write_private(path, json.dumps({"letters": letters, "attempting": attempting}))
 
 
 def _release_held(root):
@@ -470,39 +477,58 @@ def _release_held(root):
         pass
 
 
-def _held_letter(root):
+def _load_hold(root):
+    """(held letter ids, oldest first; whether a ring of them was under way),
+    or None. A hold that cannot be read is dropped and said, never guessed at."""
     try:
         held = json.loads(_held_path(root).read_text(encoding="utf-8"))
-        letter_id = held["letter_id"]
     except FileNotFoundError:
         return None
-    except (ValueError, KeyError, TypeError, OSError):
-        # An unreadable hold must not ring a guessed letter, nor stay forever.
+    except (ValueError, OSError):
+        held = None
+    letters = held.get("letters") if isinstance(held, dict) else None
+    if (not isinstance(letters, list) or not letters
+            or not all(isinstance(i, str) and i for i in letters)):
         _release_held(root)
+        _record_ring(root, "failing", "held ring state unreadable; dropped, not rung")
         return None
-    return letter_id if isinstance(letter_id, str) and letter_id else None
+    return letters, held.get("attempting") is True
 
 
 def _ring_held(transport, surface, root, mail):
-    """Try a held ring again. Rings as soon as the agent is past its question."""
-    letter_id = _held_letter(root)
-    if letter_id is None or not surface:
+    """Try a held ring again. Rings once, as soon as the agent is past its
+    question, for the newest held letter still waiting in the inbox."""
+    hold = _load_hold(root)
+    if hold is None or not surface:
         return
-    try:
-        ring.notify(transport, surface, mail / "inbox", letter_id)
-    except store.NoSuchLetter:
-        # The agent has already read or filed it: there is nothing to announce.
+    letters, attempting = hold
+    if attempting:
         _release_held(root)
-        _record_ring(root, "ok", "held letter was read before the ring")
-    except Exception as exc:
-        if ring.held_for_the_agent(exc):
-            return  # still at the question; the hold and its health stand
-        # Anything else is not proven harmless to repeat. Stop here.
-        _release_held(root)
-        _record_ring(root, "failing", _ring_failure_reason(exc))
-    else:
+        _record_ring(root, "failing",
+                     "unconfirmed: the bridge stopped during a held ring; not rung again")
+        return
+    _write_hold(root, letters, attempting=True)
+    gone = []
+    for letter_id in reversed(letters):
+        try:
+            ring.notify(transport, surface, mail / "inbox", letter_id)
+        except store.NoSuchLetter:
+            gone.append(letter_id)  # already read or filed; try an older one
+            continue
+        except Exception as exc:
+            if ring.held_for_the_agent(exc):
+                # Still at the question: nothing was typed. Keep holding.
+                _write_hold(root, [i for i in letters if i not in gone])
+                return
+            # Anything else is not proven harmless to repeat. Stop here.
+            _release_held(root)
+            _record_ring(root, "failing", _ring_failure_reason(exc))
+            return
         _release_held(root)
         _record_ring(root, "ok", "typed into the agent's pane after its question")
+        return
+    _release_held(root)
+    _record_ring(root, "ok", "held letters were all read before the ring")
 
 
 def run_once(platform, transport, surface, root,
@@ -597,6 +623,13 @@ def _ring_new(published, transport, surface, root, mail, integrated,
             _record_ring(root, "disabled",
                          "no ALB_SURFACE configured; mail lands, nothing rings")
         else:
+            # Letters still held from an earlier question: this ring covers
+            # them too. Mark them under way first, so a crash after this ring
+            # cannot replay them on restart.
+            hold = None if integrated else _load_hold(root)
+            held = hold[0] if hold else []
+            if held:
+                _write_hold(root, held, attempting=True)
             try:
                 if integrated:
                     _bus_ring(recipient, "info", published[-1], binary=bus_binary)
@@ -605,9 +638,7 @@ def _ring_new(published, transport, surface, root, mail, integrated,
             except Exception as exc:
                 reason = _ring_failure_reason(exc)
                 if not integrated and ring.held_for_the_agent(exc):
-                    # One ring covers the whole inbox, so only the newest
-                    # letter is held.
-                    _hold_ring(root, published[-1])
+                    _write_hold(root, held + [i for i in published if i not in held])
                     reason += "; will ring again when the agent is past its question"
                 else:
                     _release_held(root)
