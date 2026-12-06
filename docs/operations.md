@@ -92,9 +92,11 @@ environment.
 rex block ls --short=false
 ```
 
-or `echo $REX_BLOCK` inside the agent's pane. A label is refused: labels can be
+or `echo $REX_BLOCK` inside the agent's pane. `alb --init` lists the blocks on
+the default Rex server next to cmux and tmux panes, labelled with their session;
+pasting one sets `ALB_NOTIFIER=rex` too. A label is refused: labels can be
 renamed or shared, and Rex never reuses a block id. The `rex` command must be
-on the bridge's `PATH`. Every call passes `--autostart=false`, so a ring never
+on the bridge's `PATH`; a terminal inside Rex already has it there. Every call passes `--autostart=false`, so a ring never
 starts a Rex server.
 
 Before typing, the ring reads the block's program status. A program that

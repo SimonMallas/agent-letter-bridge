@@ -471,7 +471,7 @@ When a chat is allowed, the wizard starts the bridge before it returns. The pers
 
 Inside cmux, enter on the existing question starts it in its own cmux pane. Do not tell them to decline it. An empty allowlist still defaults to not starting, and that default stays.
 
-Anywhere else, when the bell is the folder helper, or the notifier is tmux or Herdr, this same terminal becomes the bridge. Zellij and Rex start here only when the install uses that helper. A plain terminal with no Letterbox still only prints the command. There is no extra question. Leave the terminal open. Closing it stops the bridge.
+Anywhere else, when the bell is the folder helper, or the notifier is tmux, Herdr or Rex, this same terminal becomes the bridge. Zellij starts here only when the install uses that helper. A plain terminal with no Letterbox still only prints the command. There is no extra question. Leave the terminal open. Closing it stops the bridge.
 
 A cmux bell from outside cmux still only prints the command, because that bell does not work from outside. When the wizard cannot start the bridge, the files in the root you chose are what tell you to start it.
 When `bridge.env` is there, that root's bridge is not running, and a chat is
@@ -527,9 +527,8 @@ the letterbox helper (`ALB_BUS_BINARY`), which resolves the pane from
 `ALB_TO`.
 
 That is how a carried seat rings on cmux, tmux, Herdr, Zellij, and Rex.
-Rex is not a pane id this bridge types into. There is no Rex notifier.
-Zellij rings through that same helper, not through a notifier this bridge
-types into. You do not choose the pane, and you do not ask the person to
+Zellij rings only through that same helper, not through a notifier this
+bridge types into. You do not choose the pane, and you do not ask the person to
 name one.
 
 The question below is only for a bridge that keeps its own folder. The
@@ -543,6 +542,7 @@ To list panes later, outside that terminal:
 cmux --id-format uuids tree --all                                       # cmux
 tmux list-panes -a -F '#{pane_id} #{session_name}:#{window_index}.#{pane_index}'   # tmux
 herdr agent list                                                        # herdr
+rex block ls -A --short=false                                           # rex
 ```
 
 You may list panes. **Do not choose one.** You cannot tell from a listing which
@@ -550,8 +550,9 @@ pane holds the agent the human means, and a ring typed into the wrong pane
 lands in someone else's session.
 
 On that standalone path, `ALB_SURFACE` is the id **they** named, and
-`ALB_NOTIFIER=tmux` or `herdr` only when the listing they used was that
-one. A placeholder value is refused by name — do not put one there as a
+`ALB_NOTIFIER=tmux`, `herdr` or `rex` only when the listing they used was
+that one. The wizard's own list shows cmux, tmux and Rex panes and sets the
+notifier itself; a Rex block is offered only by its full `block:` id. A placeholder value is refused by name — do not put one there as a
 "to be filled in later", because a fake pane id is the one setting that fails
 silently forever.
 

@@ -90,6 +90,82 @@ class ListingPanesNeverChooses(unittest.TestCase):
             self.assertEqual(discover.list_panes("tmux"), [])
 
 
+REX_SESSIONS = """{"sessions": [
+  {"session_id": "session:01a24cb0-4624-783d-8c2c-2aa66b5e7c1a", "label": "bell-test"},
+  {"session_id": "session:01a24ca8-defd-78aa-8b50-363d3a92b36d", "label": "eager-canyon"}
+]}"""
+REX_BLOCKS = {
+    "session:01a24cb0-4624-783d-8c2c-2aa66b5e7c1a": """{"blocks": [
+      {"block_id": "block:01a24cb0-4624-7956-b5b2-536367ddad16", "label": "shell"}]}""",
+    "session:01a24ca8-defd-78aa-8b50-363d3a92b36d": """{"blocks": [
+      {"block_id": "block:01a24ca8-defd-7a39-928b-5f705cf30ddc", "label": "agent"},
+      {"block_id": "ddad16", "label": "short ids are not offered"},
+      {"label": "no id at all"}]}""",
+}
+
+
+def rex_run(calls, sessions=REX_SESSIONS, blocks=REX_BLOCKS, returncode=0):
+    def fake_run(argv, **kw):
+        calls.append(argv)
+        if argv[0] != "rex":
+            raise OSError("not installed")
+        if argv[2:5] == ["session", "ls", "--json"]:
+            return mock.Mock(returncode=returncode, stdout=sessions)
+        if argv[2:4] == ["block", "ls"]:
+            return mock.Mock(returncode=returncode,
+                             stdout=blocks[argv[argv.index("-s") + 1]])
+        return mock.Mock(returncode=2, stdout="")
+    return fake_run
+
+
+class RexPanesAreListedByFullBlockId(unittest.TestCase):
+    """Setup lists Rex blocks so the operator can paste one. It never picks
+    one, and it offers only full block ids, which Rex never reuses."""
+
+    def test_every_block_in_every_session_is_listed(self):
+        calls = []
+        with mock.patch.object(discover.subprocess, "run", side_effect=rex_run(calls)):
+            panes = discover.list_panes("rex")
+        self.assertEqual(panes, [
+            {"id": "block:01a24cb0-4624-7956-b5b2-536367ddad16", "label": "bell-test shell"},
+            {"id": "block:01a24ca8-defd-7a39-928b-5f705cf30ddc", "label": "eager-canyon agent"},
+        ])
+
+    def test_listing_never_starts_a_rex_server(self):
+        calls = []
+        with mock.patch.object(discover.subprocess, "run", side_effect=rex_run(calls)):
+            discover.list_panes("rex")
+        self.assertTrue(calls)
+        for argv in calls:
+            self.assertEqual(argv[:2], ["rex", "--autostart=false"])
+
+    def test_list_all_panes_includes_rex_tagged(self):
+        calls = []
+        with mock.patch.object(discover.subprocess, "run", side_effect=rex_run(calls)):
+            panes = discover.list_all_panes()
+        self.assertEqual({p["notifier"] for p in panes}, {"rex"})
+        self.assertEqual(len(panes), 2)
+
+    def test_no_rex_or_no_server_lists_nothing(self):
+        with mock.patch.object(discover.subprocess, "run", side_effect=OSError):
+            self.assertEqual(discover.list_panes("rex"), [])
+        # A failed call offers nothing even when it printed something.
+        with mock.patch.object(discover.subprocess, "run",
+                               side_effect=rex_run([], returncode=4)):
+            self.assertEqual(discover.list_panes("rex"), [])
+
+    def test_unreadable_answers_offer_nothing(self):
+        for sessions in ("not json", '{"sessions": "x"}', "[]", '{"sessions": [1]}'):
+            with self.subTest(sessions=sessions):
+                with mock.patch.object(discover.subprocess, "run",
+                                       side_effect=rex_run([], sessions=sessions)):
+                    self.assertEqual(discover.list_panes("rex"), [])
+        bad_blocks = dict.fromkeys(REX_BLOCKS, "not json")
+        with mock.patch.object(discover.subprocess, "run",
+                               side_effect=rex_run([], blocks=bad_blocks)):
+            self.assertEqual(discover.list_panes("rex"), [])
+
+
 class CmuxPanesAreParsedNotDumped(unittest.TestCase):
     """Found by running it, not by reading it.
 

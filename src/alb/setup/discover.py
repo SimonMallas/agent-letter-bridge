@@ -8,6 +8,7 @@ apart from the wizard, so that what reaches the network and what reads the
 process table are one short auditable file rather than a branch inside a
 conversation.
 """
+import json
 import re
 import subprocess
 
@@ -77,6 +78,8 @@ def list_panes(notifier="cmux"):
     Returns [] on any failure. A missing multiplexer is a supported
     configuration, not an error to report at setup.
     """
+    if notifier == "rex":
+        return _rex_blocks()
     if notifier == "tmux":
         argv = ["tmux", "list-panes", "-a", "-F",
                 "#{pane_id}\t#{session_name}:#{window_index}.#{pane_index} #{pane_current_command}"]
@@ -110,11 +113,58 @@ def list_all_panes():
     No extra question.
     """
     panes = []
-    for notifier in ("cmux", "tmux"):
+    for notifier in ("cmux", "tmux", "rex"):
         for pane in list_panes(notifier):
             tagged = dict(pane)
             tagged["notifier"] = notifier
             panes.append(tagged)
+    return panes
+
+
+# Rex never reuses a block id; labels can be renamed or shared. Only a full
+# id is offered, because only a full id is accepted by the Rex ring.
+_REX_BLOCK = re.compile(r"^block:[0-9A-Fa-f-]{36}$")
+
+
+def _rex_json(*rest):
+    """One `rex` call that can never start a server. None on any failure."""
+    try:
+        result = subprocess.run(["rex", "--autostart=false", *rest],
+                                capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        return json.loads(result.stdout)
+    except ValueError:
+        return None
+
+
+def _rex_blocks():
+    """Every block on the default Rex server, labelled "<session> <block>".
+
+    `rex block ls --json` takes one session, so sessions are listed first.
+    Anything that does not read as expected offers nothing, never a guess.
+    """
+    listed = _rex_json("session", "ls", "--json")
+    sessions = listed.get("sessions") if isinstance(listed, dict) else None
+    if not isinstance(sessions, list):
+        return []
+    panes = []
+    for session in sessions:
+        if not isinstance(session, dict) or not isinstance(session.get("session_id"), str):
+            return []
+        found = _rex_json("block", "ls", "-s", session["session_id"], "--json")
+        blocks = found.get("blocks") if isinstance(found, dict) else None
+        if not isinstance(blocks, list):
+            return []
+        for block in blocks:
+            block_id = block.get("block_id") if isinstance(block, dict) else None
+            if isinstance(block_id, str) and _REX_BLOCK.match(block_id):
+                label = " ".join(str(part) for part in
+                                 (session.get("label"), block.get("label")) if part)
+                panes.append({"id": block_id, "label": label})
     return panes
 
 

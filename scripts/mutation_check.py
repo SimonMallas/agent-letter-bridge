@@ -472,6 +472,25 @@ EXTRA = {
         WIZARD, "tests.test_setup",
         '    token = console.ask_secret("  token (not echoed): ").strip()',
         '    token = console.ask("  token: ").strip()'),
+    "setup lists rex panes": (
+        DISCOVER, "tests.test_setup_discover",
+        '    for notifier in ("cmux", "tmux", "rex"):', '    for notifier in ("cmux", "tmux"):'),
+    "setup asks rex for its panes": (
+        DISCOVER, "tests.test_setup_discover",
+        '    if notifier == "rex":\n        return _rex_blocks()', '    if False:\n        return _rex_blocks()'),
+    "listing rex panes never starts a server": (
+        DISCOVER, "tests.test_setup_discover",
+        '["rex", "--autostart=false", *rest]', '["rex", *rest]'),
+    "setup offers only full rex block ids": (
+        DISCOVER, "tests.test_setup_discover",
+        '            if isinstance(block_id, str) and _REX_BLOCK.match(block_id):',
+        '            if isinstance(block_id, str):'),
+    "a failed rex call offers no panes": (
+        DISCOVER, "tests.test_setup_discover",
+        '    if result.returncode != 0:\n        return None', '    if False:\n        return None'),
+    "an unreadable rex session list offers no panes": (
+        DISCOVER, "tests.test_setup_discover",
+        '    if not isinstance(sessions, list):\n        return []', '    if False:\n        return []'),
     "the chat id lookup sends no offset": (
         DISCOVER, "tests.test_setup_discover",
         '{"timeout": 0}', '{"timeout": 0, "offset": 1}'),

@@ -826,6 +826,18 @@ class TheRingAsksForItsSurface(Base):
         self.assertIn("ALB_NOTIFIER=tmux", env)
         self.assertEqual(result.get("ring"), "configured")
 
+    def test_a_rex_block_sets_the_notifier_from_the_paste(self):
+        """An agent in Rex: its own $REX_BLOCK is pasted from the list."""
+        block = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+        console, result = self.run_init(
+            answers=["print", block],
+            panes=[{"id": block, "label": "bell-test shell", "notifier": "rex"}])
+        env = (self.root / "bridge.env").read_text(encoding="utf-8")
+        self.assertIn(f"ALB_SURFACE={block}", env)
+        self.assertIn("ALB_NOTIFIER=rex", env)
+        self.assertEqual(result.get("ring"), "configured")
+        self.assertIn("[rex]", console.transcript)
+
     def test_blank_does_not_write_a_surface(self):
         """Blank is not a skip-to-success. No id, no ALB_SURFACE. The
         operator still has to supply one; init will not invent or skip."""
