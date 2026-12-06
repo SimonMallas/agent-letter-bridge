@@ -624,7 +624,7 @@ EXTRA = {
         '"chat_id": str(message["chat"]["id"]),'),
     "ring failure is recorded, not merely swallowed": (
         BRIDGE, "tests.test_bridge",
-        '                _record_ring(root, "failing", reason)',
+        '                _record_ring(root, "failing", _with_earlier(reason, problem))',
         "                pass"),
     "a held ring that then fails is recorded": (
         BRIDGE, "tests.test_held_ring",
@@ -860,11 +860,21 @@ EXTRA = {
         '            gone.append(letter_id)  # already read or filed; try an older one\n            break'),
     "a hold of the wrong shape is dropped": (
         BRIDGE, "tests.test_held_ring",
-        '            or not all(isinstance(i, str) and i for i in letters)):', '            or False):'),
+        '            or not all(isinstance(i, str) and i for i in letters)\n',
+        '            or False\n'),
+    "a hold flag must be a real boolean": (
+        BRIDGE, "tests.test_held_ring",
+        '            or not isinstance(attempting, bool)):', '            or False):'),
+    "an unconfirmed hold is never carried into a new one": (
+        BRIDGE, "tests.test_held_ring",
+        '        return [], UNCONFIRMED_HOLD', '        return letters, UNCONFIRMED_HOLD'),
+    "an earlier hold problem stays in the next ring's health": (
+        BRIDGE, "tests.test_held_ring",
+        '    return f"{reason} (earlier: {problem})" if problem else reason', '    return reason'),
     "a dropped hold is said": (
         BRIDGE, "tests.test_held_ring",
-        '        _record_ring(root, "failing", "held ring state unreadable; dropped, not rung")',
-        '        pass'),
+        '    if problem:\n        _record_ring(root, "failing", problem)',
+        '    if problem:\n        pass'),
     "a held ring is tried again": (
         BRIDGE, "tests.test_held_ring",
         '        _ring_held(transport, surface, root, mail)', '        pass'),

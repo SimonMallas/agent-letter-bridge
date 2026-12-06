@@ -68,8 +68,9 @@ class Base(unittest.TestCase):
         return json.loads((self.root / "state" / "ring-health.json").read_text())
 
     def held(self):
-        hold = run._load_hold(self.root)
-        return hold[0] if hold else None
+        if not (self.root / "state" / run.HELD_RING).exists():
+            return None
+        return json.loads((self.root / "state" / run.HELD_RING).read_text())["letters"]
 
 
 class AQuestionDelaysTheBellItDoesNotLoseIt(Base):
@@ -280,7 +281,13 @@ class NoBellTwiceAndNoneLost(Base):
     def test_a_hold_of_the_wrong_shape_is_dropped_and_said(self):
         for body in ('{"letter_id": null}', '{"letter_id": ""}', '{"letters": null}',
                      '{"letters": []}', '{"letters": [null]}', '{"letters": "x"}',
-                     '[]', '"x"'):
+                     '[]', '"x"',
+                     # A valid flag, so only the letters can be at fault.
+                     '{"letters": [], "attempting": false}',
+                     '{"letters": [null], "attempting": false}',
+                     '{"letters": [""], "attempting": false}',
+                     '{"letters": [1], "attempting": false}',
+                     '{"letters": "x", "attempting": false}'):
             with self.subTest(body=body):
                 (self.root / "state").mkdir(exist_ok=True)
                 hold = self.root / "state" / run.HELD_RING
@@ -291,6 +298,70 @@ class NoBellTwiceAndNoneLost(Base):
                 self.assertFalse(hold.exists(), body)
                 self.assertEqual(self.health()["state"], "failing")
                 self.assertIn("unreadable", self.health()["reason"])
+
+
+class AnUnconfirmedOrUnreadableHoldIsNeverRevived(Base):
+    def _crash_during_a_held_ring(self):
+        self.message(1)
+        first = self.cycle(Scripted(blocked()))[-1]
+        with self.assertRaises(SystemExit):
+            self.cycle(Crashing(None))
+        return first
+
+    def test_new_mail_after_a_crash_does_not_carry_the_unconfirmed_letter(self):
+        """Letter 1's ring reached the pane, then the bridge died. On restart
+        letter 2 arrives at a question and is held; only letter 2 is read.
+        Letter 1 must not be rung a second time."""
+        self._crash_during_a_held_ring()
+        self.message(2)
+        t = Scripted(blocked(), None)
+        second = self.cycle(t)[-1]
+        self.assertEqual(self.platform.confirmed, 2)
+        self.assertIn("unconfirmed", self.health()["reason"])
+        self.assertEqual(self.held(), [second])
+        processed = self.root / "processed"
+        processed.mkdir(exist_ok=True)
+        for path in (self.root / "inbox").iterdir():
+            if second in path.name:
+                path.rename(processed / path.name)
+        self.cycle(t)
+        self.assertEqual(t.rung, [], "letter 1 was rung again")
+
+    def test_a_flag_that_is_not_a_boolean_is_refused(self):
+        for flag in ('"true"', "null", "1", "0", None):
+            with self.subTest(flag=flag):
+                self.tearDown()
+                self.setUp()
+                self.message(1)
+                letter = self.cycle(Scripted(blocked()))[-1]
+                hold = self.root / "state" / run.HELD_RING
+                body = {"letters": [letter]}
+                text = json.dumps(body)
+                if flag is not None:
+                    text = text[:-1] + f', "attempting": {flag}}}'
+                hold.write_text(text, encoding="utf-8")
+                t = Scripted(None)
+                self.cycle(t)
+                self.assertEqual(t.rung, [], text)
+                self.assertFalse(hold.exists(), text)
+                self.assertIn("unreadable", self.health()["reason"], text)
+
+    def test_an_earlier_hold_problem_survives_the_next_rings_health(self):
+        """A new letter's ring covers the whole inbox, so it may report ok,
+        but the problem with the earlier hold is still named."""
+        (self.root / "state").mkdir(exist_ok=True)
+        (self.root / "state" / run.HELD_RING).write_text("{not json", encoding="utf-8")
+        self.message(1)
+        self.cycle(Scripted(None))
+        self.assertEqual(self.health()["state"], "ok")
+        self.assertIn("unreadable", self.health()["reason"])
+
+    def test_an_unconfirmed_ring_survives_the_next_rings_health(self):
+        self._crash_during_a_held_ring()
+        self.message(2)
+        self.cycle(Scripted(None))
+        self.assertEqual(self.health()["state"], "ok")
+        self.assertIn("unconfirmed", self.health()["reason"])
 
 
 class TheRealRexTransport(Base):

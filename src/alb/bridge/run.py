@@ -477,35 +477,50 @@ def _release_held(root):
         pass
 
 
-def _load_hold(root):
-    """(held letter ids, oldest first; whether a ring of them was under way),
-    or None. A hold that cannot be read is dropped and said, never guessed at."""
+UNREADABLE_HOLD = "held ring state unreadable; dropped, not rung"
+UNCONFIRMED_HOLD = "unconfirmed: the bridge stopped during a held ring; not rung again"
+
+
+def _read_hold(root):
+    """(held letter ids, oldest first; a problem to report, or None).
+
+    A hold that was under way when the bridge stopped, or that is not exactly
+    the shape written here, is dropped and its letters are never rung again
+    nor carried into a new hold: its line may already be in the pane, and a
+    ring is never repeated on a guess."""
     try:
         held = json.loads(_held_path(root).read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return None
+        return [], None
     except (ValueError, OSError):
         held = None
-    letters = held.get("letters") if isinstance(held, dict) else None
+    if not isinstance(held, dict):
+        held = {}
+    letters, attempting = held.get("letters"), held.get("attempting")
     if (not isinstance(letters, list) or not letters
-            or not all(isinstance(i, str) and i for i in letters)):
+            or not all(isinstance(i, str) and i for i in letters)
+            or not isinstance(attempting, bool)):
         _release_held(root)
-        _record_ring(root, "failing", "held ring state unreadable; dropped, not rung")
-        return None
-    return letters, held.get("attempting") is True
+        return [], UNREADABLE_HOLD
+    if attempting:
+        _release_held(root)
+        return [], UNCONFIRMED_HOLD
+    return letters, None
+
+
+def _with_earlier(reason, problem):
+    return f"{reason} (earlier: {problem})" if problem else reason
 
 
 def _ring_held(transport, surface, root, mail):
     """Try a held ring again. Rings once, as soon as the agent is past its
     question, for the newest held letter still waiting in the inbox."""
-    hold = _load_hold(root)
-    if hold is None or not surface:
+    if not surface:
         return
-    letters, attempting = hold
-    if attempting:
-        _release_held(root)
-        _record_ring(root, "failing",
-                     "unconfirmed: the bridge stopped during a held ring; not rung again")
+    letters, problem = _read_hold(root)
+    if problem:
+        _record_ring(root, "failing", problem)
+    if not letters:
         return
     _write_hold(root, letters, attempting=True)
     gone = []
@@ -624,10 +639,9 @@ def _ring_new(published, transport, surface, root, mail, integrated,
                          "no ALB_SURFACE configured; mail lands, nothing rings")
         else:
             # Letters still held from an earlier question: this ring covers
-            # them too. Mark them under way first, so a crash after this ring
-            # cannot replay them on restart.
-            hold = None if integrated else _load_hold(root)
-            held = hold[0] if hold else []
+            # them too, since it sends the agent to the whole inbox. Mark them
+            # under way first, so a crash after this ring cannot replay them.
+            held, problem = ([], None) if integrated else _read_hold(root)
             if held:
                 _write_hold(root, held, attempting=True)
             try:
@@ -642,9 +656,10 @@ def _ring_new(published, transport, surface, root, mail, integrated,
                     reason += "; will ring again when the agent is past its question"
                 else:
                     _release_held(root)
-                _record_ring(root, "failing", reason)
+                _record_ring(root, "failing", _with_earlier(reason, problem))
             else:
                 # What the helper can know: the doorbell was typed into the agent's
                 # pane. Not that the agent's app submitted it, or that anyone read it.
                 _release_held(root)
-                _record_ring(root, "ok", "typed into the agent's pane")
+                _record_ring(root, "ok",
+                             _with_earlier("typed into the agent's pane", problem))
