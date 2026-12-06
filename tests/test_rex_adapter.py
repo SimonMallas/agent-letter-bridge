@@ -59,14 +59,16 @@ class Delivery(unittest.TestCase):
     def setUp(self):
         self.t = transport.Rex()
 
-    def test_it_reads_status_then_types_then_presses_enter(self):
+    def test_it_reads_status_then_submits_in_one_call(self):
+        """The paste and its Enter are one input, so nothing can land between
+        them and no half-typed line can be left behind."""
         run_, calls = fake(status())
         with mock.patch.object(transport, "_run", run_):
             self.t.deliver(BLOCK, "you have mail")
         self.assertEqual(calls, [
             ["rex", "--autostart=false", "block", "call", "-b", BLOCK, "program_status"],
-            ["rex", "--autostart=false", "send", "-b", BLOCK, "--", "you have mail"],
-            ["rex", "--autostart=false", "send-key", "-b", BLOCK, "enter"],
+            ["rex", "--autostart=false", "send", "--submit", "-b", BLOCK, "--",
+             "you have mail"],
         ])
 
     def test_every_call_names_the_block_and_never_starts_a_server(self):
@@ -84,7 +86,7 @@ class Delivery(unittest.TestCase):
             run_, calls = fake(status(*states))
             with mock.patch.object(transport, "_run", run_):
                 self.t.deliver(BLOCK, "you have mail")
-            self.assertEqual(len(calls), 3, states)
+            self.assertEqual(len(calls), 2, states)
 
     def test_it_refuses_an_empty_block_id(self):
         run_, calls = fake(status())
@@ -145,7 +147,7 @@ class Refusals(unittest.TestCase):
         with mock.patch.object(transport, "_run", run_):
             with self.assertRaises(transport.RexRefused) as caught:
                 transport.Rex().deliver(BLOCK, "x")
-        typed = [c for c in calls if "send" in c or "send-key" in c]
+        typed = [c for c in calls if "send" in c]
         self.assertEqual(typed, [], "nothing may be typed after a refusal")
         return str(caught.exception)
 
@@ -195,23 +197,20 @@ class Refusals(unittest.TestCase):
         with mock.patch.object(transport, "_run", _run):
             with self.assertRaises(subprocess.CalledProcessError):
                 transport.Rex().deliver(BLOCK, "x")
-        self.assertEqual(len(calls), 2, "the send failed; Enter must not follow")
+        self.assertEqual(len(calls), 2, "the submit failed; nothing may follow it")
 
-    def test_a_missed_enter_is_not_a_refusal(self):
-        """The line is in the pane; only a ring that typed nothing may be held
-        and rung again."""
+    def test_an_old_rex_without_submit_fails_and_is_not_a_refusal(self):
+        """Usage errors are not a known refusal, so the ring is recorded as
+        failing and never held for another try."""
         def _run(argv):
             if "program_status" in argv:
                 return status()
-            if "send-key" in argv:
-                raise failed(3)
-            return subprocess.CompletedProcess(argv, 0, b"", b"")
+            raise failed(2)
 
         with mock.patch.object(transport, "_run", _run):
-            with self.assertRaises(transport.RexNotSubmitted) as caught:
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
                 transport.Rex().deliver(BLOCK, "x")
         self.assertNotIsInstance(caught.exception, ring.RingRefused)
-        self.assertIn("enter_failed", str(caught.exception))
 
     def test_every_refusal_is_one_that_typed_nothing(self):
         for code in (3, 4):
@@ -263,9 +262,9 @@ class SelectionIsHonoured(unittest.TestCase):
             code = cli.main(["--config", str(self.env), "--root", str(self.root),
                              "--once"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1], ["rex", "--autostart=false", "-S", "mini", "send",
-                                    "-b", BLOCK, "--", ring.DOORBELL_LINE])
+                                    "--submit", "-b", BLOCK, "--", ring.DOORBELL_LINE])
 
 
 if __name__ == "__main__":

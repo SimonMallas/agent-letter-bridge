@@ -89,7 +89,7 @@ environment.
 `block:01a1fd81-0636-782d-9b70-ad605d3aff9a`, from:
 
 ```sh
-rex block ls
+rex block ls --short=false
 ```
 
 or `echo $REX_BLOCK` inside the agent's pane. A label is refused: labels can be
@@ -102,15 +102,17 @@ reports itself blocked, at a permission prompt or a question, is refused
 (`agent_blocked`) and nothing is typed; `alb --status` shows the reason, and the
 ring is held and tried again every cycle until the agent is past the question.
 A missing block is `block_not_found` and no server is
-`server_not_running`. Proven live on Rex 0.1.0-preview.25 with Claude Code
-2.1.337, which reports its own status to Rex: at the folder-trust question,
+`server_not_running`. Proven live on Rex 1.0.2-preview.1 (shipped with the
+Rex app 1.0.1) with Claude Code 2.1.337, which reports its own status to Rex: at the folder-trust question,
 where "No, exit" is the highlighted choice, the ring was refused and the
 question stayed open; once Claude Code was idle, the line arrived and was
 submitted. A program that reports no status is rung as cmux and tmux ring it.
-The status read, the typing and Enter are three separate calls, so a program
-that opens a question in between can still receive the line, and Enter can
-answer that question; the check narrows that window to milliseconds but cannot
-close it. Rex cannot see the
+The line is sent with `rex send --submit`, which pastes it and presses Enter
+as one piece of input, so this needs Rex 1.0.2 or later; an older `rex` rejects
+the call and the ring is recorded as failing. The status read and the submit
+are still two calls, so a program that opens a question in between can still
+receive the line, and its Enter can answer that question; the check narrows
+that window to milliseconds but cannot close it. Rex cannot see the
 agent's input box either, so a half-typed draft is appended to, exactly as
 below. To use a server other than `rex`'s default, set `ALB_REX_SERVER` to a
 host label or address, as `rex -S` takes it.
@@ -124,8 +126,7 @@ one is not, the bell still rings for the older one; once all of them have been
 read, nothing is rung. A newer letter that rings for itself clears the hold,
 since one ring sends the agent to the whole inbox. Only that refusal is held:
 Herdr and Rex both make it before typing anything. A ring that may have typed
-its line (a timeout, an unknown failure, or Rex's `enter_failed`, where the
-line was typed and Enter failed) is never repeated, because the agent could
+its line (a timeout or an unknown failure) is never repeated, because the agent could
 receive it twice. For the same reason, if the bridge stops during a ring that
 covers held letters, the restart reports that ring as unconfirmed in
 `alb --status` instead of ringing it again.

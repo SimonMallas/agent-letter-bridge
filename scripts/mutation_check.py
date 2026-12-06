@@ -837,7 +837,12 @@ EXTRA = {
         '            raise RexRefused("status_unreadable") from exc', '            return False'),
     "the rex payload cannot be read as an option": (
         REX, "tests.test_rex_adapter",
-        'self._call("send", "-b", surface, "--", line)', 'self._call("send", "-b", surface, line)'),
+        'self._call("send", "--submit", "-b", surface, "--", line)',
+        'self._call("send", "--submit", "-b", surface, line)'),
+    "the rex line and its Enter are one input": (
+        REX, "tests.test_rex_adapter",
+        'self._call("send", "--submit", "-b", surface, "--", line)',
+        'self._call("send", "-b", surface, "--", line)'),
     "a ring refused at a question is held": (
         BRIDGE, "tests.test_held_ring",
         '                    _write_hold(root, held + [i for i in published if i not in held])',
@@ -890,9 +895,6 @@ EXTRA = {
         BRIDGE, "tests.test_held_ring",
         '    _release_held(root)\n    _record_ring(root, "ok", "held letters were all read before the ring")',
         '    _record_ring(root, "ok", "held letters were all read before the ring")'),
-    "a missed rex enter is not a refusal": (
-        REX, "tests.test_rex_adapter",
-        '            raise RexNotSubmitted(f"enter_failed: {exc}") from exc', '            raise'),
     "the rex ring cannot hang": (
         REX, "tests.test_notifier_bounds",
         '                          timeout=RING_TIMEOUT)', '                          )'),

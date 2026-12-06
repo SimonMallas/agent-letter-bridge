@@ -159,8 +159,8 @@ class OnlyAProvenUntypedRefusalIsHeld(Base):
         self.assertEqual(t.rung, [], repr(exc))
         self.assertEqual(t.attempts, 1, repr(exc))
 
-    def test_a_typed_line_with_a_failed_enter_is_not_held(self):
-        self._not_held(rex_transport.RexNotSubmitted("enter_failed: block_not_found"))
+    def test_an_old_rex_that_rejects_the_submit_is_not_held(self):
+        self._not_held(subprocess.CalledProcessError(2, ["rex"]))
 
     def test_a_timeout_is_not_held(self):
         self._not_held(subprocess.TimeoutExpired(["rex"], 10))
@@ -385,7 +385,7 @@ class TheRealRexTransport(Base):
             self.cycle(t, surface=BLOCK)
             self.assertEqual([c[2] for c in calls], ["block"])
             self.cycle(t, surface=BLOCK)
-        self.assertEqual([c[2] for c in calls], ["block", "block", "send", "send-key"])
+        self.assertEqual([c[2] for c in calls], ["block", "block", "send"])
         self.assertIsNone(self.held())
 
 

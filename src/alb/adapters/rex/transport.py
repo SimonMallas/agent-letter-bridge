@@ -1,12 +1,13 @@
 """Rex notifier transport.
 
 Delivers a fixed, content-free line to ONE explicitly identified Rex block
-(a pane), then presses Enter. This adapter calls the `rex` command; it does not
-modify Rex.
+(a pane) and submits it, with `rex send --submit`. This adapter calls the `rex`
+command; it does not modify Rex. It needs a `rex` that has `send --submit`
+(Rex 1.0.2, which the Rex app 1.0.1 ships).
 
 Use a block id such as block:01a1fd81-0636-782d-9b70-ad605d3aff9a from:
 
-    rex block ls
+    rex block ls --short=false
 
 or, inside the agent's own pane, `echo $REX_BLOCK`.
 
@@ -34,8 +35,8 @@ REX = "rex"
 # describe a path with no ceiling - and a bridge stuck in a subprocess looks
 # exactly like the death a supervisor exists to detect. A bounded ring can fail; an unbounded one can hang.
 #
-# PER SUBPROCESS, not per ring: this transport makes three calls (read status,
-# type, press Enter), so the wall-clock ceiling is roughly three times this.
+# PER SUBPROCESS, not per ring: this transport makes two calls (read status,
+# submit), so the wall-clock ceiling is roughly twice this.
 RING_TIMEOUT = 10
 
 # rex's own exit statuses (`rex --help`): 3 when a target is not found,
@@ -51,11 +52,6 @@ class RexRefused(ring.RingRefused):
     again later."""
 
 
-class RexNotSubmitted(Exception):
-    """The line was typed but Enter failed. Not a refusal: the line may be
-    sitting in the agent's input, so this ring is never repeated."""
-
-
 def _run(argv):
     """Separated so tests never spawn a process."""
     return subprocess.run(argv, check=True, capture_output=True,
@@ -63,17 +59,19 @@ def _run(argv):
 
 
 class Rex:
-    """Ring by typing a line into a Rex block, then pressing Enter.
+    """Ring by submitting a line to a Rex block. `rex send --submit` pastes it
+    and presses Enter as one piece of input, so nothing can land between them.
 
     THE TARGET SHOULD BE A DEDICATED AGENT PANE. Rex cannot see the agent's
     input box: like cmux and tmux, a ring into a pane holding half-typed text
-    appends to it, and Enter submits the combination. The status check
+    appends to it, and the submit sends the combination. The status check
     protects a dialog; it does not protect a human's draft.
 
-    The status read, the typing and Enter are three separate calls, so a
-    program that opens a question in between can still receive the line, and
-    Enter can answer it. The check narrows that window; only a guarded send in
-    Rex itself could close it. A program that reports no status at all is rung
+    The status read and the submit are two calls, so a program that opens a
+    question in between can still receive the line, and its Enter can answer
+    that question. The check narrows that window to milliseconds; only a
+    guarded send in Rex itself could close it. An older rex without --submit
+    rejects the call, and the ring is recorded as failing. A program that reports no status at all is rung
     as cmux and tmux would ring it.
 
     A server pins which Rex server is used: a host label or address, as
@@ -120,10 +118,6 @@ class Rex:
             raise ValueError("the doorbell payload must be a single line")
         if self._blocked(surface):
             raise RexRefused(ring.AGENT_BLOCKED)
-        # "--" so the line can never be read as an option.
-        self._call("send", "-b", surface, "--", line)
-        # From here the line is in the pane. A failed Enter is not a refusal.
-        try:
-            self._call("send-key", "-b", surface, "enter")
-        except RexRefused as exc:
-            raise RexNotSubmitted(f"enter_failed: {exc}") from exc
+        # One input: the paste and its Enter cannot be split. "--" so the line
+        # can never be read as an option.
+        self._call("send", "--submit", "-b", surface, "--", line)
