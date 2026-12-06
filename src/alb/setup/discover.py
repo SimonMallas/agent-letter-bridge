@@ -124,7 +124,7 @@ def list_all_panes():
 # Rex never reuses a block id; labels can be renamed or shared. Only a full,
 # well-formed id (block: and an 8-4-4-4-12 hex UUID) is offered.
 _REX_BLOCK = re.compile(
-    r"^block:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+    r"block:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
 
 
 def _rex_json(*rest):
@@ -166,7 +166,7 @@ def _rex_blocks():
             if not isinstance(block, dict):
                 return []
             block_id = block.get("block_id")
-            if isinstance(block_id, str) and _REX_BLOCK.match(block_id):
+            if isinstance(block_id, str) and _REX_BLOCK.fullmatch(block_id):
                 label = " ".join(str(part) for part in
                                  (session.get("label"), block.get("label")) if part)
                 panes.append({"id": block_id, "label": label})

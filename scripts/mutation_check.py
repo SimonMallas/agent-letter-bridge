@@ -483,12 +483,15 @@ EXTRA = {
         '["rex", "--autostart=false", *rest]', '["rex", *rest]'),
     "setup offers only full rex block ids": (
         DISCOVER, "tests.test_setup_discover",
-        '            if isinstance(block_id, str) and _REX_BLOCK.match(block_id):',
+        '            if isinstance(block_id, str) and _REX_BLOCK.fullmatch(block_id):',
         '            if isinstance(block_id, str):'),
     "a rex block id must have the full uuid layout": (
         DISCOVER, "tests.test_setup_discover",
-        '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")',
-        '[0-9A-Fa-f-]{36}$")'),
+        '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")',
+        '[0-9A-Fa-f-]{36}")'),
+    "a rex block id must match whole, with nothing after it": (
+        DISCOVER, "tests.test_setup_discover",
+        '_REX_BLOCK.fullmatch(block_id)', '_REX_BLOCK.match(block_id)'),
     "a rex block entry of the wrong shape offers no panes": (
         DISCOVER, "tests.test_setup_discover",
         '            if not isinstance(block, dict):\n                return []',

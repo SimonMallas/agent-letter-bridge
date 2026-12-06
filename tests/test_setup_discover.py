@@ -164,6 +164,7 @@ class RexPanesAreListedByFullBlockId(unittest.TestCase):
             {"block_id": "block:" + "-" * 36, "label": "all hyphens"},
             {"block_id": "block:01a24cb04624-7956-b5b2-536367ddad16-", "label": "misplaced"},
             {"block_id": "block:01a24cb0-4624-7956-b5b2-536367ddad1g", "label": "not hex"},
+            {"block_id": good + "\n", "label": "trailing newline"},
             {"block_id": good, "label": "shell"}]})}
         sessions = json.dumps({"sessions": [{"session_id": session, "label": "bell-test"}]})
         with mock.patch.object(discover.subprocess, "run",
