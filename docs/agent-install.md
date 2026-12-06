@@ -374,13 +374,21 @@ secret half. Do not ask the person to come back and say the paste is done.
     "/usr/bin/env LETTERBOX_AGENT=\"$LETTERBOX_AGENT\" LETTERBOX_DIR=\"$LETTERBOX_DIR\" PATH=\"$PATH\" alb --init --root ~/.alb"
   ```
 
-- **Rex.** A pane opened with `rex session new` is started by the Rex
-  server and does not inherit the caller's environment. A bare `alb --init`
-  there names no seat, so the bridge keeps its own folder and does not ask
-  for one. The program after `--` is the env line above, and only when this
-  terminal already has those variables. Do not add Rex flags this page does
-  not show. It shows none: this repo does not ship that command. If you do
-  not already know a complete `rex session new` line, do not guess one.
+- **Rex**, and only when this process is already inside Rex (`REX_BLOCK` is
+  set). A session opened with `rex session new` is started by the Rex server
+  and does not inherit the caller's environment, so `--env PATH` copies this
+  terminal's `PATH` into it. `--keep-open` keeps the window after the wizard
+  ends, so the person can read its last lines. Do not read it yourself:
+
+  ```sh
+  rex session new bridge-setup --keep-open --env PATH -- alb --init --root ~/.alb
+  ```
+
+  Use the `alb` you installed in Step 2, by its absolute path when it is in
+  a venv. A bare `alb --init` there names no seat, so the bridge keeps its
+  own folder and does not ask for one. When this terminal already has both
+  Letterbox variables, the program after `--` is the env line above instead.
+  Do not add Rex flags this page does not show.
 - **tmux, Zellij, Herdr.** Open a new pane in the same window and run the
   env line in it. This repo does not ship an open command for those, and
   this page will not invent flags. Inheritance was not measured for them.

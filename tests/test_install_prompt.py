@@ -82,6 +82,10 @@ class TheInstallPrompt(unittest.TestCase):
         self.assertNotIn("I am opening a terminal that will ask you to paste the bot token", manual)
         self.assertNotIn("Setup can read your chat id itself", manual)
         self.assertNotIn("There is no Rex notifier", manual)
+        self.assertIn(
+            "rex session new bridge-setup --keep-open --env PATH -- alb --init --root ~/.alb",
+            manual)
+        self.assertNotIn("this repo does not ship that command", manual)
 
     def test_the_readme_jumps_to_install_before_that_section(self):
         readme = self.pages()["readme"]
