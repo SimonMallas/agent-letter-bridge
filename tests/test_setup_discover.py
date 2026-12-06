@@ -1,4 +1,5 @@
 """The two lookups, and the properties that make them safe to offer."""
+import json
 import pathlib
 import sys
 import unittest
@@ -152,6 +153,34 @@ class RexPanesAreListedByFullBlockId(unittest.TestCase):
         # A failed call offers nothing even when it printed something.
         with mock.patch.object(discover.subprocess, "run",
                                side_effect=rex_run([], returncode=4)):
+            self.assertEqual(discover.list_panes("rex"), [])
+
+    def test_only_a_canonical_block_id_is_offered(self):
+        """Right length and characters is not enough: a full id has the
+        8-4-4-4-12 layout, or it is left out."""
+        session = "session:01a24cb0-4624-783d-8c2c-2aa66b5e7c1a"
+        good = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+        blocks = {session: json.dumps({"blocks": [
+            {"block_id": "block:" + "-" * 36, "label": "all hyphens"},
+            {"block_id": "block:01a24cb04624-7956-b5b2-536367ddad16-", "label": "misplaced"},
+            {"block_id": "block:01a24cb0-4624-7956-b5b2-536367ddad1g", "label": "not hex"},
+            {"block_id": good, "label": "shell"}]})}
+        sessions = json.dumps({"sessions": [{"session_id": session, "label": "bell-test"}]})
+        with mock.patch.object(discover.subprocess, "run",
+                               side_effect=rex_run([], sessions=sessions, blocks=blocks)):
+            panes = discover.list_panes("rex")
+        self.assertEqual(panes, [{"id": good, "label": "bell-test shell"}])
+
+    def test_a_block_entry_of_the_wrong_shape_offers_nothing(self):
+        """A short or missing id is left out; an entry that is not a block at
+        all means the answer cannot be read, so nothing is offered."""
+        session = "session:01a24cb0-4624-783d-8c2c-2aa66b5e7c1a"
+        blocks = {session: json.dumps({"blocks": [
+            {"block_id": "block:01a24cb0-4624-7956-b5b2-536367ddad16", "label": "shell"},
+            "not a block"]})}
+        sessions = json.dumps({"sessions": [{"session_id": session, "label": "bell-test"}]})
+        with mock.patch.object(discover.subprocess, "run",
+                               side_effect=rex_run([], sessions=sessions, blocks=blocks)):
             self.assertEqual(discover.list_panes("rex"), [])
 
     def test_unreadable_answers_offer_nothing(self):

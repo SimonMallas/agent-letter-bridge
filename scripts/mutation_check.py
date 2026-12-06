@@ -485,6 +485,14 @@ EXTRA = {
         DISCOVER, "tests.test_setup_discover",
         '            if isinstance(block_id, str) and _REX_BLOCK.match(block_id):',
         '            if isinstance(block_id, str):'),
+    "a rex block id must have the full uuid layout": (
+        DISCOVER, "tests.test_setup_discover",
+        '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")',
+        '[0-9A-Fa-f-]{36}$")'),
+    "a rex block entry of the wrong shape offers no panes": (
+        DISCOVER, "tests.test_setup_discover",
+        '            if not isinstance(block, dict):\n                return []',
+        '            if not isinstance(block, dict):\n                continue'),
     "a failed rex call offers no panes": (
         DISCOVER, "tests.test_setup_discover",
         '    if result.returncode != 0:\n        return None', '    if False:\n        return None'),

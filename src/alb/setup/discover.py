@@ -121,9 +121,10 @@ def list_all_panes():
     return panes
 
 
-# Rex never reuses a block id; labels can be renamed or shared. Only a full
-# id is offered, because only a full id is accepted by the Rex ring.
-_REX_BLOCK = re.compile(r"^block:[0-9A-Fa-f-]{36}$")
+# Rex never reuses a block id; labels can be renamed or shared. Only a full,
+# well-formed id (block: and an 8-4-4-4-12 hex UUID) is offered.
+_REX_BLOCK = re.compile(
+    r"^block:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 
 
 def _rex_json(*rest):
@@ -145,7 +146,9 @@ def _rex_blocks():
     """Every block on the default Rex server, labelled "<session> <block>".
 
     `rex block ls --json` takes one session, so sessions are listed first.
-    Anything that does not read as expected offers nothing, never a guess.
+    A failed call or an answer of the wrong shape, in any session, offers
+    nothing: a partial list could hide the agent's pane. A block whose id
+    is missing or not a full id is left out, never shown in a guessed form.
     """
     listed = _rex_json("session", "ls", "--json")
     sessions = listed.get("sessions") if isinstance(listed, dict) else None
@@ -160,7 +163,9 @@ def _rex_blocks():
         if not isinstance(blocks, list):
             return []
         for block in blocks:
-            block_id = block.get("block_id") if isinstance(block, dict) else None
+            if not isinstance(block, dict):
+                return []
+            block_id = block.get("block_id")
             if isinstance(block_id, str) and _REX_BLOCK.match(block_id):
                 label = " ".join(str(part) for part in
                                  (session.get("label"), block.get("label")) if part)
