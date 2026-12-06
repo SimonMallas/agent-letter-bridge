@@ -378,7 +378,9 @@ secret half. Do not ask the person to come back and say the paste is done.
   set). A session opened with `rex session new` is started by the Rex server
   and does not inherit the caller's environment, so `--env PATH` copies this
   terminal's `PATH` into it. `--keep-open` keeps the window after the wizard
-  ends, so the person can read its last lines. Do not read it yourself:
+  ends, so the person can read its last lines. A window that is still open
+  is not a running bridge; `alb --doctor` and `alb --health` say what is.
+  Do not read the window yourself:
 
   ```sh
   rex session new bridge-setup --keep-open --env PATH -- alb --init --root ~/.alb
