@@ -105,11 +105,16 @@ REX_BLOCKS = {
 }
 
 
-def rex_run(calls, sessions=REX_SESSIONS, blocks=REX_BLOCKS, returncode=0):
+def rex_run(calls, sessions=REX_SESSIONS, blocks=REX_BLOCKS, returncode=0, status=None):
     def fake_run(argv, **kw):
         calls.append(argv)
         if argv[0] != "rex":
             raise OSError("not installed")
+        if argv[2:4] == ["block", "call"] and status is not None:
+            answer = status.get(argv[argv.index("-b") + 1])
+            if answer is None:
+                return mock.Mock(returncode=3, stdout="")
+            return mock.Mock(returncode=0, stdout=answer)
         if argv[2:5] == ["session", "ls", "--json"]:
             return mock.Mock(returncode=returncode, stdout=sessions)
         if argv[2:4] == ["block", "ls"]:
@@ -194,6 +199,41 @@ class RexPanesAreListedByFullBlockId(unittest.TestCase):
         with mock.patch.object(discover.subprocess, "run",
                                side_effect=rex_run([], blocks=bad_blocks)):
             self.assertEqual(discover.list_panes("rex"), [])
+
+
+class RexLabelsSayWhatRunsThere(unittest.TestCase):
+    """The label is information for the person choosing, never a choice."""
+
+    AGENT = "block:01a24ca8-defd-7a39-928b-5f705cf30ddc"
+    SETUP = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+
+    def panes(self, status, own=""):
+        env = {"REX_BLOCK": own} if own else {}
+        with mock.patch.dict(discover.os.environ, env, clear=False):
+            if not own:
+                discover.os.environ.pop("REX_BLOCK", None)
+            with mock.patch.object(discover.subprocess, "run",
+                                   side_effect=rex_run([], status=status)):
+                return {p["id"]: p["label"] for p in discover.list_panes("rex")}
+
+    def test_a_block_running_a_program_names_it(self):
+        labels = self.panes({self.AGENT: json.dumps(
+            {"records": [{"state": "idle", "app": "claude-code"}]})})
+        self.assertEqual(labels[self.AGENT], "eager-canyon agent, running claude-code")
+        self.assertEqual(labels[self.SETUP], "bell-test shell")
+
+    def test_the_terminal_setup_runs_in_is_marked(self):
+        labels = self.panes({}, own=self.SETUP)
+        self.assertEqual(labels[self.SETUP], "bell-test shell (this terminal)")
+        self.assertEqual(labels[self.AGENT], "eager-canyon agent")
+
+    def test_an_unreadable_or_odd_status_adds_nothing(self):
+        for answer in ("not json", '{"records": "x"}', '{"records": [{"app": "a b; rm"}]}',
+                       '{"records": []}', '{"records": [{"app": "' + "x" * 40 + '"}]}'):
+            with self.subTest(answer=answer):
+                labels = self.panes({self.AGENT: answer})
+                self.assertEqual(labels[self.AGENT], "eager-canyon agent")
+                self.assertEqual(len(labels), 2)
 
 
 class CmuxPanesAreParsedNotDumped(unittest.TestCase):

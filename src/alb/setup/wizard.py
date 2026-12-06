@@ -1141,7 +1141,9 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
         # a poller here would succeed bell-less and --status would say
         # disabled, not broken. That is grok's install.
         console.say("The bridge will not be started, because nothing is set up to tell you a message arrived.")
-        if summary.get("letterbox_seen"):
+        if summary.get("panes_offered"):
+            console.say("Re-run init and paste your pane id when asked.")
+        elif summary.get("letterbox_seen"):
             console.say("This is not set up for an agent by name.")
             console.say("Re-run init and give that agent's exact name.")
             console.say("A cmux pane is only for a bridge that keeps its own")
@@ -1545,13 +1547,17 @@ def _offer_ring(console, panes, summary):
             where = entry.get("notifier") or ""
             tag = f"[{where}] " if where else ""
             console.say(f"  {entry['id']}  {tag}{entry.get('label', '')}".rstrip())
-        console.say("I will not pick one. This list does not say which pane")
-        console.say("is yours, and a line in the wrong pane shows up in")
-        console.say("someone else's work. Paste the id of your pane.")
-        surface = console.ask("  your pane id", "").strip()
-        if not surface:
+        console.say("I will not pick one. Paste the id of the pane your agent")
+        console.say("is in. A line in the wrong pane shows up in someone")
+        console.say("else's work.")
+        summary["panes_offered"] = True
+        pasted = console.ask("  your pane id", "").split()
+        if not pasted:
             console.say("  no pane id. Nothing is set up to tell you a message arrived.")
             return "", ""
+        # A copied list line is its id: only the first word is compared,
+        # and only an exact id from the list is accepted.
+        surface = pasted[0]
         for entry in panes:
             if entry.get("id") == surface:
                 summary["ring"] = "configured"
@@ -1626,7 +1632,8 @@ def _closing(console, root, summary):
         console.say("This is not set up for an agent by name.")
         if summary.get("letterbox_seen"):
             console.say("Nothing names who the messages are for.")
-            console.say("Re-run init and give the exact name of an agent already there.")
+            console.say("If you meant an agent already there, re-run init and")
+            console.say("give its exact name.")
         else:
             console.say("Nothing names who the messages are for.")
     console.say()

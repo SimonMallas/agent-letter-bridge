@@ -838,6 +838,27 @@ class TheRingAsksForItsSurface(Base):
         self.assertEqual(result.get("ring"), "configured")
         self.assertIn("[rex]", console.transcript)
 
+    def test_a_whole_pasted_list_line_is_its_id(self):
+        """A person copies the whole line, label and all. Its first word is
+        taken only when that word is exactly an id in the list."""
+        block = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+        console, result = self.run_init(
+            answers=["print", f"{block}  [rex] bell-test shell"],
+            panes=[{"id": block, "label": "bell-test shell", "notifier": "rex"}])
+        env = (self.root / "bridge.env").read_text(encoding="utf-8")
+        self.assertIn(f"ALB_SURFACE={block}\n", env)
+        self.assertIn("ALB_NOTIFIER=rex", env)
+        self.assertEqual(result.get("ring"), "configured")
+
+    def test_a_line_whose_first_word_is_not_listed_is_refused(self):
+        block = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+        console, result = self.run_init(
+            answers=["print", f"{block[:-1]}7  [rex] bell-test shell"],
+            panes=[{"id": block, "label": "bell-test shell", "notifier": "rex"}])
+        env = (self.root / "bridge.env").read_text(encoding="utf-8")
+        self.assertNotIn("ALB_SURFACE", env)
+        self.assertNotEqual(result.get("ring"), "configured")
+
     def test_blank_does_not_write_a_surface(self):
         """Blank is not a skip-to-success. No id, no ALB_SURFACE. The
         operator still has to supply one; init will not invent or skip."""
@@ -2257,6 +2278,25 @@ class LetterboxAlreadyInstalled(Base):
         self.assertIn("exact name", console.transcript)
         self.assertIn("No panes are visible", console.transcript)
         self.assertNotIn("may stay stopped", console.transcript)
+
+    def test_a_missed_pane_paste_is_told_to_paste_the_pane_not_a_name(self):
+        """Blank name keeps the bridge's own folder, as the wizard offers.
+        Panes were listed and the paste missed: the cure is the pane id,
+        not an agent's name, and the advice must not name cmux on Rex."""
+        box = self._box()
+        console, result = self.run_init(
+            answers=["", "print", "not-in-the-list"],
+            letterbox_dir=str(box),
+            supply_name=True,
+            panes=[{"id": "block:01a24cb0-4624-7956-b5b2-536367ddad16",
+                    "label": "bell-test shell", "notifier": "rex"}])
+        self.assertEqual(result["mode"], "standalone")
+        self.assertEqual(result["resident"], "incomplete")
+        self.assertIn("paste your pane id", console.transcript)
+        self.assertNotIn("give that agent's exact name", console.transcript)
+        self.assertNotIn("A cmux pane is only", console.transcript)
+        self.assertNotIn("Re-run init and give the exact name", console.transcript)
+        self.assertIn("If you meant an agent already there", console.transcript)
 
     def test_a_recorded_folder_is_used_only_when_none_was_given(self):
         box = self._box()

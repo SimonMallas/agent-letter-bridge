@@ -496,6 +496,22 @@ EXTRA = {
         DISCOVER, "tests.test_setup_discover",
         '            if not isinstance(block, dict):\n                return []',
         '            if not isinstance(block, dict):\n                continue'),
+    "a rex pane label says what runs there": (
+        DISCOVER, "tests.test_setup_discover",
+        '                if running:\n                    label += f", running {running}"',
+        '                if False:\n                    label += f", running {running}"'),
+    "setup marks the rex pane it runs in": (
+        DISCOVER, "tests.test_setup_discover",
+        '                if block_id == own:', '                if False:'),
+    "an odd rex program name is not shown": (
+        DISCOVER, "tests.test_setup_discover",
+        '    if isinstance(app, str) and _REX_APP.fullmatch(app):', '    if isinstance(app, str):'),
+    "a pasted list line is read by its first word": (
+        WIZARD, "tests.test_setup",
+        '        surface = pasted[0]', '        surface = " ".join(pasted)'),
+    "a missed pane paste is told to paste the pane id": (
+        WIZARD, "tests.test_setup",
+        '        if summary.get("panes_offered"):', '        if False:'),
     "a failed rex call offers no panes": (
         DISCOVER, "tests.test_setup_discover",
         '    if result.returncode != 0:\n        return None', '    if False:\n        return None'),

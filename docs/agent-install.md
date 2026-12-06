@@ -375,21 +375,25 @@ secret half. Do not ask the person to come back and say the paste is done.
   ```
 
 - **Rex**, and only when this process is already inside Rex (`REX_BLOCK` is
-  set). A session opened with `rex session new` is started by the Rex server
-  and does not inherit the caller's environment, so `--env PATH` copies this
-  terminal's `PATH` into it. `--keep-open` keeps the window after the wizard
-  ends, so the person can read its last lines. An open window does not
-  prove the bridge is running; `alb --doctor` and `alb --health` say whether
-  it is.
-  Do not read the window yourself:
+  set). `rex run` opens the setup pane directly below this one, in the same
+  Rex window, and moves the cursor there. Do not use `rex session new`: that
+  opens a separate session the person cannot see from here. The pane is
+  started by the Rex server and does not inherit this terminal's environment,
+  so `--env PATH` copies this terminal's `PATH` into it. `--keep-open` keeps
+  the pane after the wizard ends, so the person can read its last lines. An
+  open pane does not prove the bridge is running; `alb --doctor` and
+  `alb --health` say whether it is. Do not read the pane yourself:
 
   ```sh
-  rex session new bridge-setup --keep-open --env PATH -- alb --init --root ~/.alb
+  rex run --split=below -b "$REX_BLOCK" --label bridge-setup --keep-open --env PATH -- alb --init --root ~/.alb
   ```
 
-  Use the `alb` you installed in Step 2, by its absolute path when it is in
-  a venv. A bare `alb --init` there names no seat, so the bridge keeps its
-  own folder and does not ask for one. When this terminal already has both
+  Tell the person the setup pane is directly below this one, and that the
+  key goes there, not into this chat. Use the `alb` you installed in Step 2,
+  by its absolute path when it is in a venv. A bare `alb --init` there names
+  no seat, so the wizard asks for the agent's name, and a blank answer keeps
+  the bridge's own folder. Its pane list says what each Rex pane runs, and
+  marks its own pane `(this terminal)`. When this terminal already has both
   Letterbox variables, the program after `--` is the env line above instead.
   Do not add Rex flags this page does not show.
 - **tmux, Zellij, Herdr.** Open a new pane in the same window and run the

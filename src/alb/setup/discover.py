@@ -9,6 +9,7 @@ process table are one short auditable file rather than a branch inside a
 conversation.
 """
 import json
+import os
 import re
 import subprocess
 
@@ -125,6 +126,24 @@ def list_all_panes():
 # well-formed id (block: and an 8-4-4-4-12 hex UUID) is offered.
 _REX_BLOCK = re.compile(
     r"block:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+# A program name Rex reports, shown only when it is one plain word.
+_REX_APP = re.compile(r"[A-Za-z0-9._-]{1,32}")
+
+
+def _rex_running(block_id):
+    """What the block says it runs, such as claude-code, or "".
+
+    Information for the person choosing, read with the same status call the
+    ring makes. It never picks a pane, and an unreadable answer adds nothing.
+    """
+    status = _rex_json("block", "call", "-b", block_id, "program_status")
+    records = status.get("records") if isinstance(status, dict) else None
+    if not isinstance(records, list) or not records or not isinstance(records[0], dict):
+        return ""
+    app = records[0].get("app")
+    if isinstance(app, str) and _REX_APP.fullmatch(app):
+        return app
+    return ""
 
 
 def _rex_json(*rest):
@@ -154,6 +173,7 @@ def _rex_blocks():
     sessions = listed.get("sessions") if isinstance(listed, dict) else None
     if not isinstance(sessions, list):
         return []
+    own = os.environ.get("REX_BLOCK", "")
     panes = []
     for session in sessions:
         if not isinstance(session, dict) or not isinstance(session.get("session_id"), str):
@@ -169,6 +189,11 @@ def _rex_blocks():
             if isinstance(block_id, str) and _REX_BLOCK.fullmatch(block_id):
                 label = " ".join(str(part) for part in
                                  (session.get("label"), block.get("label")) if part)
+                running = _rex_running(block_id)
+                if running:
+                    label += f", running {running}"
+                if block_id == own:
+                    label += " (this terminal)"
                 panes.append({"id": block_id, "label": label})
     return panes
 

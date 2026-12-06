@@ -83,8 +83,11 @@ class TheInstallPrompt(unittest.TestCase):
         self.assertNotIn("Setup can read your chat id itself", manual)
         self.assertNotIn("There is no Rex notifier", manual)
         self.assertIn(
-            "rex session new bridge-setup --keep-open --env PATH -- alb --init --root ~/.alb",
+            'rex run --split=below -b "$REX_BLOCK" --label bridge-setup --keep-open'
+            ' --env PATH -- alb --init --root ~/.alb',
             manual)
+        self.assertIn("Do not use `rex session new`", manual)
+        self.assertIn("key goes there, not into this chat", manual)
         self.assertNotIn("this repo does not ship that command", manual)
 
     def test_the_readme_jumps_to_install_before_that_section(self):
