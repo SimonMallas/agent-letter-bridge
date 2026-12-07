@@ -133,11 +133,28 @@ class TheInstallPrompt(unittest.TestCase):
         self.assertNotIn("Add the id to `~/.alb/bridge.env`", install)
         self.assertNotIn("is fully supported and reports itself", install)
         self.assertIn("Setup sets the ring for you.", install)
-        self.assertIn("change only the id on the existing `ALB_SURFACE=` line", install)
+        self.assertIn("Change only the id on the existing `ALB_SURFACE=` line", install)
         self.assertIn("setup does not count that as an install", install)
         listed = "`" + "`, `".join(NOTIFIERS[:-1]) + "` or `" + NOTIFIERS[-1] + "`"
         self.assertIn("| `ALB_NOTIFIER` | " + listed + " | `cmux` |", install)
         self.assertIn("On a rerun, a pane id already in `bridge.env` is kept", install)
+
+    def test_a_re_pin_restarts_the_bridge(self):
+        """Codex, 7 Dec: the bridge reads bridge.env once at start, so an
+        edit alone leaves a running bridge ringing the old id. The re-pin
+        stops it first, edits, starts it once, and watches the pane."""
+        install = " ".join(self.pages()["install"].split())
+        section = install[install.index("Setup sets the ring for you."):]
+        section = section[:section.index("**Paste a real id.**")]
+        self.assertIn("keeps ringing the old id until it starts again", section)
+        stop = section.index("alb --stop --root ~/.alb")
+        edit = section.index("Change only the id on the existing `ALB_SURFACE=` line")
+        start = section.index("Start the bridge once, where it ran before")
+        watch = section.index("only the line arriving in the pane proves the re-pin")
+        self.assertLess(stop, edit)
+        self.assertLess(edit, start)
+        self.assertLess(start, watch)
+        self.assertIn("do not start another", section)
 
     def test_the_slack_and_discord_guides_say_how_the_bridge_starts(self):
         for name in ("discord-setup.md", "slack-setup.md"):

@@ -418,7 +418,9 @@ the ring then fails silently — letters keep landing, nothing pings, and
 dies, and it looks exactly like nothing being wrong.
 
 After any multiplexer restart: get the current surface id, update the env file,
-restart the bridge, and send yourself one message to confirm the doorbell.
+restart the bridge, and send yourself one message to confirm the doorbell. The
+bridge reads the env file only when it starts, so the edit does nothing until
+the restart. [`INSTALL.md`](../INSTALL.md), Step 6, has the steps in order.
 
 ## Do not tune the poll interval
 

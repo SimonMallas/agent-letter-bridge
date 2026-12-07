@@ -339,10 +339,23 @@ herdr agent list                                                        # herdr
 rex block ls -A --short=false                                           # rex
 ```
 
-Then change only the id on the existing `ALB_SURFACE=` line in
-`~/.alb/bridge.env`, to the id of the pane your agent is in now, of the same
-kind as before. Leave every other line as it is. If you are an agent, the
-person names the pane: you may list panes, but you do not choose one.
+A running bridge read `bridge.env` once, when it started, and keeps ringing
+the old id until it starts again. Editing the file alone changes nothing.
+So re-pin in this order:
+
+1. `alb --status --root ~/.alb`. If the bridge is running, stop it with
+   `alb --stop --root ~/.alb`. If that returns non-zero or times out, stop
+   here and do not start another: an unconfirmed stop is not a stop. If the
+   multiplexer restart already ended it, there is nothing to stop.
+2. Change only the id on the existing `ALB_SURFACE=` line in
+   `~/.alb/bridge.env`, to the id of the pane your agent is in now, of the
+   same kind as before. Leave every other line as it is. If you are an
+   agent, the person names the pane: you may list panes, but you do not
+   choose one.
+3. Start the bridge once, where it ran before: the same kind of pane, or the
+   same service. A cmux ring still has to start inside cmux.
+4. Message the bot and watch the pane. `alb --status` says what the bridge
+   tried; only the line arriving in the pane proves the re-pin.
 
 **Paste a real id.** Placeholder values are refused by name, because a fake
 pane id is the one wrong setting that produces no error anywhere: ring
@@ -580,7 +593,7 @@ any time, including on a machine you are not sure about.
 
 | Symptom | Almost always |
 | --- | --- |
-| Mail arrives, no ring | pane id stale after a multiplexer restart — re-pin (Step 5) |
+| Mail arrives, no ring | pane id stale after a multiplexer restart — re-pin and restart (Step 6) |
 | Nothing arrives at all | allowlist missing or wrong id — run `--doctor` (Step 3) |
 | `409 Conflict` | something else is polling this token — re-issue it (Step 3, the bot) |
 | Refuses to start | config not `600`, or an unknown/misspelled key (Step 5) |
