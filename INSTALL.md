@@ -212,12 +212,24 @@ Two ways. One contacts the platform. The other does not. `read` is recommended.
 Reading sends no offset, so your messages stay queued for the bridge.
 `print` is the path that does not contact the platform.
 
-**3. Your agent's pane, if you want the ring.** When this terminal already
+**3. Your agent's pane, for the ring.** When this terminal already
 named a seat, this question is not asked. Init says there is no pane to
-pick, and the ring is the letterbox helper. Otherwise it lists the panes it can see.
-**It will not pick one** — a listing can't tell which pane holds your agent, and
-a ring typed into the wrong pane lands in someone else's session. Copy the id
-into `bridge.env` as `ALB_SURFACE`.
+pick, and the ring is the letterbox helper. Otherwise it lists the panes it
+can see. On Rex the list looks like this (your ids will differ):
+
+```text
+Panes I can see:
+  block:1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d  [rex] work shell, running claude-code
+  block:9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f  [rex] work bridge-setup (this terminal)
+```
+
+Paste the id of the pane your agent is in: the first word of its line, here
+the line that says `running claude-code`. Pasting the whole line works too.
+Not the line marked `(this terminal)`: that is setup itself, and setup
+refuses it. **It will not pick one** — a listing can't tell which pane holds
+your agent, and a ring typed into the wrong pane lands in someone else's
+session. Setup writes the id you paste into `bridge.env` as `ALB_SURFACE`;
+you do not edit the file.
 
 ### What it will not do
 

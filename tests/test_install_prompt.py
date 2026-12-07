@@ -106,5 +106,20 @@ class TheInstallPrompt(unittest.TestCase):
         self.assertNotIn("whether your agent already has a mailbox", readme)
 
 
+    def test_the_install_page_shows_which_pane_line_to_paste(self):
+        """Simon, run 3 (7 Dec): a picture of the pane step would help. The
+        page shows the list as setup prints it and says which id to paste.
+        It used to say to copy the id into bridge.env by hand, which setup
+        no longer needs and calls "not a supported install"."""
+        install = " ".join(self.pages()["install"].split())
+        self.assertIn("Panes I can see:", install)
+        self.assertIn("[rex] work shell, running claude-code", install)
+        self.assertIn("(this terminal)", install)
+        self.assertIn("Paste the id of the pane your agent is in", install)
+        self.assertIn("Pasting the whole line works too.", install)
+        self.assertIn("you do not edit the file", install)
+        self.assertNotIn("Copy the id into `bridge.env`", install)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1621,15 +1621,17 @@ def _offer_ring(console, panes, summary):
     console.say("is saved and nothing tells you. That is not an install.")
 
     if panes:
+        console.say()
         console.say("Panes I can see:")
         for entry in panes:
             where = entry.get("notifier") or ""
             tag = f"[{where}] " if where else ""
             console.say(f"  {entry['id']}  {tag}{entry.get('label', '')}".rstrip())
-        console.say("I will not pick one. Copy the line of the pane your agent")
-        console.say("is in and paste it here. Only its first word, the id, is")
-        console.say("used. A line in the wrong pane shows up in someone")
-        console.say("else's work.")
+        console.say()
+        console.say("Paste the id of the pane your agent is in. The id is the")
+        console.say("first word of its line. Pasting the whole line works too.")
+        console.say("If you pick the wrong pane, that line goes there instead.")
+        console.say("I will not pick one for you.")
         if any(", running " in entry.get("label", "") for entry in panes):
             console.say("Your agent's line says what it runs, such as")
             console.say("running claude-code.")

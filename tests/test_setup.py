@@ -884,8 +884,18 @@ class TheRingAsksForItsSurface(Base):
                    {"id": own, "label": "s bridge-setup (this terminal)", "notifier": "rex",
                     "own": True}])
         said = " ".join(console.transcript.split())
-        self.assertIn("Copy the line of the pane your agent is in", said)
-        self.assertIn("Only its first word, the id, is used.", said)
+        self.assertIn("Panes I can see: " + agent, said)
+        # Simon, run 3 (7 Dec): the instruction was buried mid-paragraph and
+        # "shows up in someone else's work" did not say what goes wrong.
+        # The list stands apart, and what to paste comes straight after it.
+        at = console.said.index("Panes I can see:")
+        self.assertEqual(console.said[at - 1], "")
+        self.assertEqual(console.said[at + 3], "")
+        self.assertTrue(console.said[at + 4].startswith("Paste the id of the pane your agent"))
+        self.assertIn("Paste the id of the pane your agent is in. The id is the "
+                      "first word of its line. Pasting the whole line works too.", said)
+        self.assertIn("If you pick the wrong pane, that line goes there instead.", said)
+        self.assertNotIn("someone else's work", said)
         self.assertIn("Not the line marked (this terminal): that is this setup.", said)
         self.assertIn("Your agent's line says what it runs", said)
         self.assertIn("An id looks like block:1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d "
@@ -899,7 +909,7 @@ class TheRingAsksForItsSurface(Base):
             answers=["print", ""],
             panes=[{"id": "%1", "label": "main:0.0 zsh", "notifier": "tmux"}])
         said = " ".join(console.transcript.split())
-        self.assertIn("Only its first word, the id, is used.", said)
+        self.assertIn("The id is the first word of its line.", said)
         self.assertNotIn("(this terminal): that is", said)
         self.assertNotIn("says what it runs", said)
         self.assertIn("An id looks like %3 (yours will differ).", said)

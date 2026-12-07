@@ -533,6 +533,11 @@ EXTRA = {
     "the pane list shows an example id": (
         WIZARD, "tests.test_setup",
         '        if example:', '        if False:'),
+    "what to paste stands apart from the pane list": (
+        WIZARD, "tests.test_setup",
+        "            console.say(f\"  {entry['id']}  {tag}{entry.get('label', '')}\".rstrip())\n"
+        "        console.say()\n",
+        "            console.say(f\"  {entry['id']}  {tag}{entry.get('label', '')}\".rstrip())\n"),
     "setup's real start command runs the bridge here": (
         WIZARD, "tests.test_setup",
         '    starts_here = _starts_in_this_terminal(summary, born)\n',
