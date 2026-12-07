@@ -130,6 +130,21 @@ def _largest_photo_id(message):
     return file_id if isinstance(file_id, str) else ""
 
 
+def _document_fields(message):
+    """file_id, declared size and file name of a document, each checked for
+    type; anything odd reads as empty. The size is the sender's app's claim,
+    used only to refuse early; the download is capped on its own."""
+    doc = message.get("document")
+    if not isinstance(doc, dict):
+        return "", 0, ""
+    file_id = doc.get("file_id")
+    size = doc.get("file_size")
+    name = doc.get("file_name")
+    return (file_id if isinstance(file_id, str) else "",
+            size if isinstance(size, int) and not isinstance(size, bool) and size > 0 else 0,
+            name if isinstance(name, str) else "")
+
+
 def _media_kind(message):
     if message.get("photo"):
         return "photo"
@@ -232,6 +247,8 @@ class Telegram:
                 "caption": message.get("caption", "") or "",
                 "photo_file_id": _largest_photo_id(message),
                 "media_kind": _media_kind(message),
+                **dict(zip(("document_file_id", "document_size", "document_name"),
+                           _document_fields(message))),
                 # W2: the platform's chat-scoped message id, and the id of the
                 # message this one replies to. Both feed the private
                 # exact-triple index; neither is identity.
@@ -295,13 +312,30 @@ class Telegram:
     def download_photo(self, file_id):
         """Bytes from Telegram only. URL is constructed here; never a local path."""
         from alb.media import inspect as media_inspect
+        data = self._download(file_id, "photo", media_inspect.MAX_BYTES,
+                              FetchFailed("photo too large"))
+        media_inspect.detect(data)
+        return data
+
+    def download_document(self, file_id):
+        """A document's bytes, by the same route as a photo, with the document
+        limit and the document type check. Refused before the download when
+        Telegram says the file is over the limit."""
+        from alb.media import inspect as media_inspect
+        limit = media_inspect.MAX_DOCUMENT_BYTES
+        data = self._download(file_id, "document", limit,
+                              media_inspect.DocumentTooLarge("document too large"))
+        media_inspect.detect_document(data)
+        return data
+
+    def _download(self, file_id, what, limit, too_large):
         try:
             payload = _request(self._base, "getFile", {"file_id": file_id}, self._token)
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or exc.code >= 500:
                 raise TransientFailure(f"getFile deferred: HTTP {exc.code}",
                                        _retry_after(exc)) from None
-            raise FetchFailed("photo download refused") from None
+            raise FetchFailed(f"{what} download refused") from None
         except OSError as exc:
             raise TransientFailure(f"network: {exc}") from None
         result = (payload or {}).get("result") or {}
@@ -309,7 +343,10 @@ class Telegram:
         if (not isinstance(file_path, str) or not file_path
                 or "://" in file_path or file_path.startswith("/")
                 or ".." in file_path.split("/")):
-            raise FetchFailed("photo download refused")
+            raise FetchFailed(f"{what} download refused")
+        declared = result.get("file_size")
+        if isinstance(declared, int) and declared > limit:
+            raise too_large
         url = f"{self._base}/file/bot{self._token}/{urllib.parse.quote(file_path)}"
         req = urllib.request.Request(url, method="GET")
         opener = urllib.request.build_opener(_NoRedirect)
@@ -322,19 +359,17 @@ class Telegram:
                     if not piece:
                         break
                     total += len(piece)
-                    if total > media_inspect.MAX_BYTES:
-                        raise FetchFailed("photo too large")
+                    if total > limit:
+                        raise too_large
                     chunks.append(piece)
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or exc.code >= 500:
                 raise TransientFailure(f"file deferred: HTTP {exc.code}",
                                        _retry_after(exc)) from None
-            raise FetchFailed("photo download refused") from None
+            raise FetchFailed(f"{what} download refused") from None
         except OSError as exc:
             raise TransientFailure(f"network: {exc}") from None
-        data = b"".join(chunks)
-        media_inspect.detect(data)
-        return data
+        return b"".join(chunks)
 
     def send_photo(self, chat_id, data, caption=""):
         from alb.media import inspect as media_inspect

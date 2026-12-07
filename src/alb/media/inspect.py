@@ -1,7 +1,11 @@
 """Magic + bounded geometry. No decode, no render."""
+import re
 import struct
 
 MAX_BYTES = 10 * 1024 * 1024
+# Telegram lets a bot download files up to 20 MB, so a larger document could
+# never arrive anyway. Photos keep their own, smaller limit above.
+MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 MAX_EDGE_SUM = 10000
 MAX_RATIO = 20
 MAX_CAPTION = 1024
@@ -9,6 +13,7 @@ MAX_CAPTION = 1024
 JPEG = "image/jpeg"
 PNG = "image/png"
 WEBP = "image/webp"
+PDF = "application/pdf"
 
 _TYPES = {
     b"\xff\xd8\xff": JPEG,
@@ -18,6 +23,10 @@ _TYPES = {
 
 class MediaError(Exception):
     """Preflight or inbound inspection refused. Message is redacted."""
+
+
+class DocumentTooLarge(MediaError):
+    """A document over MAX_DOCUMENT_BYTES, by its declared size or its bytes."""
 
 
 def detect(data):
@@ -66,6 +75,45 @@ def preflight(data, caption=""):
 
 def display_name(media_type):
     return {JPEG: "image.jpg", PNG: "image.png", WEBP: "image.webp"}[media_type]
+
+
+def detect_document(data):
+    """What a document is, from its first bytes alone. Never its name or the
+    type the sender's app claimed: both are the sender's words.
+
+    A PDF, or an image sent as a file. Anything else is refused, including
+    Office files and archives, which are ZIP inside and can hold anything.
+    Nothing here opens, parses or renders the file.
+    """
+    if not data:
+        raise MediaError("empty document")
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise DocumentTooLarge("document too large")
+    if data.startswith(b"%PDF-"):
+        return PDF
+    try:
+        return detect(data)
+    except MediaError:
+        raise MediaError("unsupported document type") from None
+
+
+_EXTENSIONS = {PDF: (".pdf",), JPEG: (".jpg", ".jpeg"), PNG: (".png",), WEBP: (".webp",)}
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,99}")
+
+
+def document_name(name, media_type):
+    """The sender's file name if it is plain and matches the bytes, else a
+    generic one. It is only ever shown in the letter; it never becomes a path.
+
+    Plain: starts with a letter or digit, at most 100 characters of letters,
+    digits, space and . _ - ( ), no "..", and ending in the extension of the
+    type the bytes are.
+    """
+    extensions = _EXTENSIONS[media_type]
+    if (isinstance(name, str) and _PLAIN_NAME.fullmatch(name) and ".." not in name
+            and name.lower().endswith(extensions)):
+        return name
+    return "document" + extensions[0]
 
 
 def _png_size(data):

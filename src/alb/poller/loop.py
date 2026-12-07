@@ -18,6 +18,7 @@ from alb.allowlist import gate
 from alb.letter import store
 from alb import msgindex
 from alb.outbound import store as outbound_store
+from alb.media import inspect as media_inspect
 from alb.media import store as media_store
 
 
@@ -180,9 +181,51 @@ def _inbound_text_and_media(platform, state, item):
         extra["media_bytes"] = str(asset["bytes"])
         extra["media_name"] = asset["name"]
         return body, extra
+    fetch_document = getattr(platform, "download_document", None)
+    doc_id = item.get("document_file_id") or ""
+    if kind == "document" and doc_id and callable(fetch_document):
+        return _inbound_document(fetch_document, state, item, body, doc_id)
     if kind in ("photo", "voice", "sticker", "document"):
         return _join_marker(body, f"[{kind} received; content not carried]"), extra
     return body, extra
+
+
+_OVER_LIMIT = "[document not carried: over the 20 MB limit]"
+_NOT_CARRIED_TYPE = "[document not carried: only PDF and image files are carried]"
+
+
+def _inbound_document(fetch_document, state, item, body, doc_id):
+    """A document, carried like a photo: staged, then promoted with the letter.
+
+    The declared size is checked before any download, and the adapter caps
+    the stream too, because a declared size can be missing or wrong. What the
+    file is comes from its bytes. A retryable failure is not acked; any other
+    failure still lands the letter, with a marker, as a photo's does.
+    """
+    from alb.adapters.errors import TransientFailure
+    size = item.get("document_size")
+    if isinstance(size, int) and size > media_inspect.MAX_DOCUMENT_BYTES:
+        return _join_marker(body, _OVER_LIMIT), {}
+    try:
+        data = fetch_document(doc_id)
+        asset = media_store.stage_inbound(state, item["update_id"], data,
+                                          document_name=item.get("document_name") or "")
+    except TransientFailure:
+        raise
+    except media_inspect.DocumentTooLarge:
+        return _join_marker(body, _OVER_LIMIT), {}
+    except media_inspect.MediaError:
+        return _join_marker(body, _NOT_CARRIED_TYPE), {}
+    except Exception:  # noqa: BLE001 - a failed fetch still lands the letter
+        return (_join_marker(body, "[document unavailable]"),
+                {"media_status": "fetch-failed", "media_kind": "document"})
+    return body, {
+        "media_asset_id": asset["asset_id"],
+        "media_kind": "document",
+        "media_type": asset["media_type"],
+        "media_bytes": str(asset["bytes"]),
+        "media_name": asset["name"],
+    }
 
 
 def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,

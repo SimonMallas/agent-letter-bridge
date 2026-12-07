@@ -307,6 +307,12 @@ is already running. The allowlist decides which chats may create letters; it
 does not make their contents trusted. Once an agent chooses to read a letter,
 its body is still untrusted text, and this tool does not make it safe.
 
+**Photos and PDFs arrive as files, never opened.** On Telegram, a photo, or a
+PDF or image sent as a file up to 20 MB, is saved beside the letter for the
+agent to read. The bridge checks what the file is from its first bytes, and
+its size; it never opens it, and its contents are as untrusted as the message.
+Slack and Discord carry photos only.
+
 **The comparisons are checked, not asserted.** Every claim of difference from
 neighbouring tools was verified against their current code and docs before it
 was written down: [`docs/COMPARE.md`](docs/COMPARE.md).

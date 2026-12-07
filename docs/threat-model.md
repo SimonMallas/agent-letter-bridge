@@ -95,6 +95,14 @@ capability boundary.
 **A remote `getUpdates` consumer on another machine cannot be detected before
 first poll.** Revoke and re-issue the token if its history is unknown.
 
+**A carried file is untrusted content.** The bridge carries a photo, or on
+Telegram a PDF or image sent as a file, after checking only what its first
+bytes say it is and its size. It never opens, parses or renders it, and the
+sender's file name is only shown, never used as a path. A PDF or a picture can
+still hold text written to steer whoever reads it. An agent that reads one
+reads the sender's words, with no more standing than the letter body. The
+allowlist decides who may send a file; nothing decides what is in it.
+
 **Setup trusts the path to its root while it runs, and does not pin it.**
 Before its first question, setup refuses a `bridge.env` or `allowlist.json`
 that it finds is a link or anything but a plain file. When it creates either

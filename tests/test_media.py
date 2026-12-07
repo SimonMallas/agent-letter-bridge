@@ -720,3 +720,205 @@ class ReplyPhoto(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# The smallest file that is a PDF by its first bytes. The bridge never parses
+# a document; it only checks what the bytes say they are.
+PDF_SMALL = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+
+
+class DocPlatform(FakePlatform):
+    """A platform that can fetch a document, as Telegram's adapter does."""
+
+    def __init__(self, updates, data=None, error=None):
+        super().__init__(updates)
+        self.data = data
+        self.error = error
+        self.downloads = 0
+
+    def download_document(self, file_id):
+        self.downloads += 1
+        if self.error is not None:
+            raise self.error
+        return self.data
+
+
+def doc_update(uid, chat, name="report.pdf", size=0, caption="", file_id="doc-1"):
+    return {
+        "update_id": uid, "chat_id": chat, "text": "", "caption": caption,
+        "photo_file_id": "", "media_kind": "document",
+        "document_file_id": file_id, "document_size": size, "document_name": name,
+    }
+
+
+class InboundDocument(unittest.TestCase):
+    """Simon, 6 Dec: a PDF sent on Telegram arrived as "[document received;
+    content not carried]". A document now reaches the agent the way a photo
+    does: saved under the bridge's state, never opened or run."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.inbox = self.root / "inbox"
+        self.inbox.mkdir()
+        self.ledger = self.root / "delivered.json"
+        self.allow = self.root / "allowlist.json"
+        self.allow.write_text(json.dumps({"chats": ["111"]}), encoding="utf-8")
+        self.state = self.root / "state"
+        self.state.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, platform):
+        return loop.poll_once(platform, self.inbox, self.ledger, self.allow,
+                              state=self.state)
+
+    def _letter(self, platform):
+        ids = self._run(platform)
+        self.assertEqual(len(ids), 1)
+        return ids[0], letters.resolve(self.inbox, ids[0])
+
+    def _nothing_stored(self, letter_id):
+        self.assertFalse((self.state / "media" / letter_id).exists())
+
+    def test_a_pdf_arrives_as_a_file_the_agent_can_read(self):
+        platform = DocPlatform([doc_update(1, "111", caption="the quote")],
+                               data=PDF_SMALL)
+        letter_id, letter = self._letter(platform)
+        self.assertEqual(letter.body, "the quote")
+        self.assertEqual(letter.meta.get("media_kind"), "document")
+        self.assertEqual(letter.meta.get("media_type"), "application/pdf")
+        self.assertEqual(letter.meta.get("media_name"), "report.pdf")
+        self.assertEqual(letter.meta.get("media_bytes"), str(len(PDF_SMALL)))
+        data = media_store.load_content(self.state, letter_id,
+                                        letter.meta["media_asset_id"])
+        self.assertEqual(data, PDF_SMALL)
+        blob = (self.inbox / f"{letter_id}.md").read_text(encoding="utf-8")
+        self.assertNotIn("doc-1", blob)
+        self.assertNotIn("not carried", blob)
+        self.assertEqual(platform.staged, 1)
+
+    def test_a_file_named_pdf_that_is_not_a_pdf_is_not_carried(self):
+        platform = DocPlatform([doc_update(1, "111", name="invoice.pdf")],
+                               data=b"MZ\x90\x00\x03\x00\x00\x00" + b"\x00" * 64)
+        letter_id, letter = self._letter(platform)
+        self.assertIn("[document not carried: only PDF and image files are carried]",
+                      letter.body)
+        self.assertFalse(letter.meta.get("media_asset_id"))
+        self._nothing_stored(letter_id)
+        self.assertEqual(platform.staged, 1)
+
+    def test_a_document_over_the_limit_is_never_downloaded(self):
+        platform = DocPlatform(
+            [doc_update(1, "111", size=inspect.MAX_DOCUMENT_BYTES + 1)], data=PDF_SMALL)
+        letter_id, letter = self._letter(platform)
+        self.assertEqual(platform.downloads, 0)
+        self.assertIn("[document not carried: over the 20 MB limit]", letter.body)
+        self._nothing_stored(letter_id)
+
+    def test_a_download_that_runs_over_the_limit_is_not_carried(self):
+        """The declared size can be missing or wrong; the stream is capped too."""
+        platform = DocPlatform([doc_update(1, "111")],
+                               error=inspect.DocumentTooLarge("document too large"))
+        letter_id, letter = self._letter(platform)
+        self.assertIn("[document not carried: over the 20 MB limit]", letter.body)
+        self._nothing_stored(letter_id)
+
+    def test_a_failed_document_download_lands_a_marker_and_acks(self):
+        platform = DocPlatform([doc_update(1, "111", caption="x")],
+                               error=RuntimeError("synthetic download failure"))
+        letter_id, letter = self._letter(platform)
+        self.assertIn("[document unavailable]", letter.body)
+        self.assertIn("x", letter.body)
+        self.assertEqual(letter.meta.get("media_status"), "fetch-failed")
+        self.assertEqual(letter.meta.get("media_kind"), "document")
+        self.assertFalse(letter.meta.get("media_asset_id"))
+        self.assertEqual(platform.staged, 1)
+
+    def test_a_transient_document_failure_is_not_acked(self):
+        from alb.adapters.telegram.api import TransientFailure
+        platform = DocPlatform([doc_update(1, "111")],
+                               error=TransientFailure("synthetic 429", retry_after=1))
+        with self.assertRaises(TransientFailure):
+            self._run(platform)
+        self.assertIsNone(platform.staged)
+        self.assertEqual(list(self.inbox.glob("*.md")), [])
+
+    def test_an_image_sent_as_a_file_is_carried(self):
+        platform = DocPlatform([doc_update(1, "111", name="screen.png")], data=PNG_1x1)
+        letter_id, letter = self._letter(platform)
+        self.assertEqual(letter.meta.get("media_kind"), "document")
+        self.assertEqual(letter.meta.get("media_type"), "image/png")
+        self.assertEqual(letter.meta.get("media_name"), "screen.png")
+
+    def test_the_sender_s_file_name_is_kept_only_when_it_is_plain(self):
+        kept = ("Quote (v2).pdf", "report.PDF", "a_b-c 1.pdf")
+        replaced = ("../../etc/passwd.pdf", "a\nb.pdf", "x" * 120 + ".pdf",
+                    "report.exe", "report.pdf.exe", ".hidden.pdf", "", "notes",
+                    "photo.png", "a:b.pdf", "a/b.pdf", "a..b.pdf")
+        for uid, name in enumerate(kept + replaced, start=1):
+            with self.subTest(name=name):
+                inbox = self.root / f"inbox-{uid}"
+                inbox.mkdir()
+                ids = loop.poll_once(DocPlatform([doc_update(uid, "111", name=name)],
+                                                 data=PDF_SMALL),
+                                     inbox, self.root / f"ledger-{uid}.json",
+                                     self.allow, state=self.state)
+                got = letters.resolve(inbox, ids[0]).meta.get("media_name")
+                self.assertEqual(got, name if name in kept else "document.pdf")
+
+    def test_a_document_from_someone_not_allowed_is_never_downloaded(self):
+        """Only an allowed chat's file is fetched, so a stranger cannot make
+        the bridge download anything. Their message is consumed in silence."""
+        platform = DocPlatform([doc_update(1, "999")], data=PDF_SMALL)
+        self.assertEqual(list(self._run(platform)), [])
+        self.assertEqual(platform.downloads, 0)
+        self.assertEqual(platform.staged, 1)
+        self.assertFalse((self.state / "media").exists())
+
+    def test_a_platform_that_cannot_fetch_documents_still_says_so(self):
+        """Slack and Discord carry photos only, for now."""
+        ids = self._run(FakePlatform([doc_update(1, "111")]))
+        letter = letters.resolve(self.inbox, ids[0])
+        self.assertIn("[document received; content not carried]", letter.body)
+
+    def test_a_document_retry_promotes_the_stored_file(self):
+        from unittest import mock
+        platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
+
+        def crash_first(state, update_id, letter_id, asset_id=None):
+            raise RuntimeError("after durable letter, before asset promotion")
+
+        with mock.patch.object(media_store, "promote", side_effect=crash_first):
+            with self.assertRaises(RuntimeError):
+                self._run(platform)
+        paths = list(self.inbox.glob("*.md"))
+        self.assertEqual(len(paths), 1)
+        letter = letters.resolve(self.inbox, paths[0].stem)
+        result = self._run(platform)
+        self.assertEqual(result.duplicate, 1)
+        data = media_store.load_content(self.state, paths[0].stem,
+                                        letter.meta["media_asset_id"])
+        self.assertEqual(data, PDF_SMALL)
+
+
+class InspectDocument(unittest.TestCase):
+    def test_a_pdf_is_known_by_its_first_bytes(self):
+        self.assertEqual(inspect.detect_document(PDF_SMALL), inspect.PDF)
+
+    def test_images_keep_their_own_check(self):
+        self.assertEqual(inspect.detect_document(PNG_1x1), inspect.PNG)
+
+    def test_anything_else_is_refused(self):
+        for data in (b"", b"PK\x03\x04" + b"\x00" * 30, b"#!/bin/sh\necho hi\n",
+                     b" %PDF-1.7\n", b"GIF89a" + b"\x00" * 20):
+            with self.subTest(data=data[:8]):
+                with self.assertRaises(inspect.MediaError):
+                    inspect.detect_document(data)
+
+    def test_over_the_limit_is_refused_as_too_large(self):
+        from unittest import mock
+        with mock.patch.object(inspect, "MAX_DOCUMENT_BYTES", 16):
+            with self.assertRaises(inspect.DocumentTooLarge):
+                inspect.detect_document(PDF_SMALL)

@@ -139,6 +139,23 @@ class TheInstallPrompt(unittest.TestCase):
         self.assertIn("| `ALB_NOTIFIER` | " + listed + " | `cmux` |", install)
         self.assertIn("On a rerun, a pane id already in `bridge.env` is kept", install)
 
+    def test_the_agent_guide_says_where_a_photo_or_file_is_saved(self):
+        """7 Dec: no page told an agent where a person's photo lands, and
+        files now land there too. The path and headers must match the store."""
+        import sys
+        if str(ROOT / "src") not in sys.path:
+            sys.path.insert(0, str(ROOT / "src"))
+        from alb.media import inspect
+        guide = " ".join((ROOT / "docs" / "agent-setup.md").read_text(encoding="utf-8").split())
+        self.assertIn("`<root>/state/media/<letter-id>/<media_asset_id>/content`", guide)
+        for header in ("media_kind", "media_type", "media_name", "media_bytes",
+                       "media_asset_id"):
+            self.assertIn(f"`{header}`", guide)
+        for media_type in (inspect.JPEG, inspect.PNG, inspect.WEBP, inspect.PDF):
+            self.assertIn(f"`{media_type}`", guide)
+        self.assertEqual(inspect.MAX_DOCUMENT_BYTES, 20 * 1024 * 1024)
+        self.assertIn("up to 20 MB", guide)
+
     def test_a_re_pin_restarts_the_bridge(self):
         """Codex, 7 Dec: the bridge reads bridge.env once at start, so an
         edit alone leaves a running bridge ringing the old id. The re-pin

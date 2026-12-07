@@ -51,6 +51,7 @@ BUDGET = ROOT / "src" / "alb" / "initiate" / "budget.py"
 ATTACH = ROOT / "src" / "alb" / "media" / "attach.py"
 INITIATE_SEND = ROOT / "src" / "alb" / "initiate" / "send.py"
 POLLER = ROOT / "src" / "alb" / "poller" / "loop.py"
+INSPECT = ROOT / "src" / "alb" / "media" / "inspect.py"
 
 # invariant -> (file, tests module, old, new)
 EXTRA = {
@@ -1792,6 +1793,59 @@ EXTRA = {
         DISCORD_API, "tests.test_discord_hold",
         "        if now > self._heartbeat_due + self._heartbeat_interval:\n",
         "        if False and now > self._heartbeat_due + self._heartbeat_interval:\n"),
+    # --- Documents through the bridge (Telegram) -------------------------
+    "a document's type comes from its bytes": (
+        INSPECT, "tests.test_media",
+        '        raise MediaError("unsupported document type") from None\n',
+        "        return PDF\n"),
+    "a PDF is known by its first bytes only": (
+        INSPECT, "tests.test_media",
+        '    if data.startswith(b"%PDF-"):\n',
+        '    if b"%PDF-" in data:\n'),
+    "a document over the limit is refused by its bytes": (
+        INSPECT, "tests.test_media",
+        "    if len(data) > MAX_DOCUMENT_BYTES:\n",
+        "    if False:\n"),
+    "a kept document name is plain in full": (
+        INSPECT, "tests.test_media",
+        "_PLAIN_NAME.fullmatch(name)",
+        "_PLAIN_NAME.match(name)"),
+    "a kept document name has no double dot": (
+        INSPECT, "tests.test_media",
+        ' and ".." not in name\n',
+        "\n"),
+    "a kept document name ends in its type's extension": (
+        INSPECT, "tests.test_media",
+        "            and name.lower().endswith(extensions)):\n",
+        "            and True):\n"),
+    "the store checks a document as a document": (
+        MEDIA, "tests.test_media",
+        "        media_type = inspect.detect_document(data)\n",
+        "        media_type = inspect.detect(data)\n"),
+    "a declared size over the limit is never downloaded": (
+        POLL, "tests.test_media",
+        "    if isinstance(size, int) and size > media_inspect.MAX_DOCUMENT_BYTES:\n",
+        "    if False:\n"),
+    "a retryable document failure is not acked": (
+        POLL, "tests.test_media",
+        "    except TransientFailure:\n        raise\n    except media_inspect.DocumentTooLarge:\n",
+        "    except media_inspect.DocumentTooLarge:\n"),
+    "Telegram's file size stops an over-limit download": (
+        TG, "tests.test_telegram_adapter",
+        "        if isinstance(declared, int) and declared > limit:\n",
+        "        if False:\n"),
+    "a download stream is capped": (
+        TG, "tests.test_telegram_adapter",
+        "                    if total > limit:\n",
+        "                    if False:\n"),
+    "a downloaded document passes the document check": (
+        TG, "tests.test_telegram_adapter",
+        "        media_inspect.detect_document(data)\n        return data\n",
+        "        return data\n"),
+    "a photo keeps the photo cap": (
+        TG, "tests.test_telegram_adapter",
+        'data = self._download(file_id, "photo", media_inspect.MAX_BYTES,',
+        'data = self._download(file_id, "photo", media_inspect.MAX_DOCUMENT_BYTES,'),
 }
 
 MUTATIONS = {

@@ -34,8 +34,10 @@ If you would rather do it by hand, follow [the full installation guide](../INSTA
   use **Reply**. Your message joins that thread.
 - **Start a new thread.** Send a message without Reply. It still arrives; a new
   thread is not a mistake.
-- **Photos.** Ask your agent whether your setup handles photos. For the agent
-  to send one back, you must first approve a folder it may send from.
+- **Photos and files.** On Telegram, a photo, or a PDF sent as a file (up to
+  20 MB), reaches your agent. Other kinds of file arrive as a note saying they
+  were not carried. Slack and Discord carry photos only. For the agent to send
+  a photo back, you must first approve a folder it may send from.
 
 ## Starting or checking the bridge
 

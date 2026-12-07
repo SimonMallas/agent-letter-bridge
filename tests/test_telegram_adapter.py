@@ -38,6 +38,8 @@ class Fetch(unittest.TestCase):
         self.assertEqual(got, [{"update_id": 5, "chat_id": "111", "text": "hi",
                                 "caption": "", "photo_file_id": "",
                                 "media_kind": "",
+                                "document_file_id": "", "document_size": 0,
+                                "document_name": "",
                                 "message_id": "", "reply_to_message_id": ""}])
 
     def test_a_non_message_update_is_surfaced_so_it_can_be_consumed(self):
@@ -147,6 +149,127 @@ class Fetch(unittest.TestCase):
             self.client.fetch(offset=None)
         self.assertEqual(req.call_args[0][2]["offset"], 8)
 
+
+class _Body:
+    """A download body that hands out its bytes in pieces, like a socket."""
+
+    def __init__(self, data, piece=8):
+        self._data = data
+        self._piece = piece
+        self.read_bytes = 0
+
+    def read(self, size=-1):
+        size = self._piece if size is None or size < 0 else min(size, self._piece)
+        out, self._data = self._data[:size], self._data[size:]
+        self.read_bytes += len(out)
+        return out
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class Documents(unittest.TestCase):
+    """A document is fetched like a photo, with its own cap and type check."""
+
+    PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
+
+    def setUp(self):
+        self.client = api.Telegram("123:FAKE")
+
+    def _get_file(self, path="documents/file_1.pdf", size=None):
+        result = {"file_path": path}
+        if size is not None:
+            result["file_size"] = size
+        return mock.patch.object(api, "_request", return_value={"ok": True, "result": result})
+
+    def _opener(self, body):
+        opener = mock.Mock()
+        opener.open.return_value = body
+        return mock.patch.object(api.urllib.request, "build_opener", return_value=opener), opener
+
+    def test_a_document_message_carries_its_file_id_size_and_name(self):
+        with mock.patch.object(api, "_request", return_value={"ok": True, "result": [
+            {"update_id": 7, "message": {"chat": {"id": 111}, "caption": "quote",
+                                         "document": {"file_id": "BQAC", "file_size": 2048,
+                                                      "file_name": "Quote.pdf",
+                                                      "mime_type": "application/pdf"}}}]}):
+            got = self.client.fetch(offset=None)[0]
+        self.assertEqual(got["media_kind"], "document")
+        self.assertEqual(got["document_file_id"], "BQAC")
+        self.assertEqual(got["document_size"], 2048)
+        self.assertEqual(got["document_name"], "Quote.pdf")
+        self.assertEqual(got["caption"], "quote")
+
+    def test_odd_document_fields_are_read_as_empty(self):
+        with mock.patch.object(api, "_request", return_value={"ok": True, "result": [
+            {"update_id": 7, "message": {"chat": {"id": 111},
+                                         "document": {"file_id": 5, "file_size": "big",
+                                                      "file_name": ["x"]}}}]}):
+            got = self.client.fetch(offset=None)[0]
+        self.assertEqual((got["document_file_id"], got["document_size"],
+                          got["document_name"]), ("", 0, ""))
+
+    def test_a_pdf_is_downloaded(self):
+        patch, opener = self._opener(_Body(self.PDF))
+        with self._get_file(), patch:
+            self.assertEqual(self.client.download_document("BQAC"), self.PDF)
+
+    def test_a_size_over_the_limit_from_telegram_stops_before_the_download(self):
+        from alb.media import inspect
+        patch, opener = self._opener(_Body(self.PDF))
+        with self._get_file(size=inspect.MAX_DOCUMENT_BYTES + 1), patch:
+            with self.assertRaises(inspect.DocumentTooLarge):
+                self.client.download_document("BQAC")
+        opener.open.assert_not_called()
+
+    def test_a_stream_over_the_limit_stops_partway(self):
+        from alb.media import inspect
+        body = _Body(self.PDF + b"x" * 400)
+        patch, _ = self._opener(body)
+        with mock.patch.object(inspect, "MAX_DOCUMENT_BYTES", 64), self._get_file(), patch:
+            with self.assertRaises(inspect.DocumentTooLarge):
+                self.client.download_document("BQAC")
+        self.assertLess(body.read_bytes, len(self.PDF) + 400)
+
+    def test_bytes_that_are_not_a_carried_type_are_refused(self):
+        from alb.media import inspect
+        patch, _ = self._opener(_Body(b"MZ\x90\x00" + b"\x00" * 40))
+        with self._get_file(), patch:
+            with self.assertRaises(inspect.MediaError):
+                self.client.download_document("BQAC")
+
+    def test_an_unsafe_file_path_is_refused(self):
+        for path in ("", "/etc/passwd", "../secret", "a/../../b", "https://evil/x"):
+            with self.subTest(path=path):
+                patch, opener = self._opener(_Body(self.PDF))
+                with self._get_file(path=path), patch:
+                    with self.assertRaises(api.FetchFailed):
+                        self.client.download_document("BQAC")
+                opener.open.assert_not_called()
+
+    def test_a_throttled_get_file_is_retried_later(self):
+        with mock.patch.object(api, "_request", side_effect=http_error(429)):
+            with self.assertRaises(api.TransientFailure):
+                self.client.download_document("BQAC")
+
+    def test_a_photo_download_keeps_the_photo_cap(self):
+        """Documents may be 20 MB; a photo is still cut off at its own limit."""
+        from alb.media import inspect
+        png = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+               b"\x00\x00\x00\x01\x08\x06\x00\x00\x00")
+        patch, _ = self._opener(_Body(png + b"x" * 400))
+        with mock.patch.object(inspect, "MAX_BYTES", 64), \
+                self._get_file(path="photos/file_1.jpg"), patch:
+            with self.assertRaises(api.FetchFailed):
+                self.client.download_photo("AgAC")
+
+    def test_photos_keep_their_own_limit(self):
+        from alb.media import inspect
+        self.assertLess(inspect.MAX_BYTES, inspect.MAX_DOCUMENT_BYTES)
+        self.assertEqual(inspect.MAX_DOCUMENT_BYTES, 20 * 1024 * 1024)
 
 class OffsetIsDurableAndTransmitted(unittest.TestCase):
     """Acking in memory is not consuming.

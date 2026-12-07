@@ -55,19 +55,31 @@ def media_root(state):
     return pathlib.Path(state) / "media"
 
 
-def stage_inbound(state, update_id, data):
-    """Write staged bytes under media/staging/<update-id>/<asset-id>/."""
-    media_type = inspect.detect(data)
+def stage_inbound(state, update_id, data, document_name=None):
+    """Write staged bytes under media/staging/<update-id>/<asset-id>/.
+
+    With document_name (a string, even empty), the bytes are a document: they
+    pass the document check, and the name shown is the sender's only when it
+    is plain. The name never becomes part of a path.
+    """
+    if document_name is None:
+        kind = "image"
+        media_type = inspect.detect(data)
+        name = inspect.display_name(media_type)
+    else:
+        kind = "document"
+        media_type = inspect.detect_document(data)
+        name = inspect.document_name(document_name, media_type)
     asset_id = secrets.token_hex(16)
     key = _safe_update_id(update_id)
     dest_dir = media_root(state) / "staging" / key / asset_id
     _write_content(dest_dir, data)
     return {
         "asset_id": asset_id,
-        "kind": "image",
+        "kind": kind,
         "media_type": media_type,
         "bytes": len(data),
-        "name": inspect.display_name(media_type),
+        "name": name,
         "sha256": hashlib.sha256(data).hexdigest(),
         "update_id": key,
     }
