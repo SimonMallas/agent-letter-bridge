@@ -2810,6 +2810,20 @@ class FourCorrections(Base):
         self.assertFalse(outside.exists())
         self.assertTrue((self.root / "bridge.env").is_symlink())
 
+    def test_the_threat_model_states_that_setup_does_not_pin_its_root(self):
+        """Pi's gate, 7 Dec: a same-user swap of the root while setup runs is
+        out of scope, and the limit is written down, not implied safe."""
+        doc = (pathlib.Path(__file__).resolve().parent.parent / "docs" / "threat-model.md")
+        text = " ".join(doc.read_text(encoding="utf-8").split())
+        limits = text.split("## Stated limitations", 1)[1]
+        for sentence in (
+                "**Setup trusts the path to its root while it runs, and does not pin it.**",
+                "It does not pin the root folder or the folders above it.",
+                "can send a new `bridge.env`, token included, to another folder.",
+                "Put a root only in a folder that no other user can write to.",
+                "is not protected while setup runs, wherever that folder is."):
+            self.assertIn(sentence, limits)
+
     def test_a_private_file_is_created_new_and_never_through_a_link(self):
         target = pathlib.Path(self.tmp.name) / "target"
         target.write_text("kept\n", encoding="utf-8")

@@ -95,6 +95,18 @@ capability boundary.
 **A remote `getUpdates` consumer on another machine cannot be detected before
 first poll.** Revoke and re-issue the token if its history is unknown.
 
+**Setup trusts the path to its root while it runs, and does not pin it.**
+Setup refuses a `bridge.env` or `allowlist.json` that is a link or anything
+but a plain file, and creates both only as new files, without following a link
+at that name. It does not pin the root folder or the folders above it. A
+process that can rename the root, or a folder above it, while setup runs can
+send a new `bridge.env`, token included, to another folder. That needs write
+access to the folder holding the root. A process running as the same user
+already has that, and can already read every `bridge.env` and change the
+installed code, so it is out of scope. Put a root only in a folder that no
+other user can write to. A root in a folder another user can write to is not
+protected while setup runs, wherever that folder is.
+
 **Slack: both tokens sit in the receiving process.** The app-level token opens
 the Socket Mode connection; the bot token is needed on the same side to read
 history for catch-up and to download images. There is no credential
