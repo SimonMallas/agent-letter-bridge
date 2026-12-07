@@ -970,6 +970,11 @@ def _report(cycle, once):
         # them is the gate, and an operator sent to the allowlist to explain a
         # duplicate will widen it for no reason.
         parts.append(f"duplicate {duplicate} (already delivered)")
+    lost = getattr(cycle, "media_lost", 0)
+    if lost:
+        # Said plainly: these letters name a photo or file that is not there,
+        # and only the person can send it again.
+        parts.append(f"file not saved {lost} (ask for it again)")
 
     # A quiet cycle prints on --once and stays quiet when running as a daemon:
     # a service that logs a line per idle long-poll buries the cycles that

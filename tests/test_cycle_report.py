@@ -125,3 +125,18 @@ class VersionIsAnswerable(unittest.TestCase):
                 cli.main(["--version"])
         self.assertEqual(caught.exception.code, 0)
         self.assertIn("agent-letter-bridge", out.getvalue())
+
+
+class LostFileIsReported(unittest.TestCase):
+    def test_a_letter_whose_file_was_not_saved_is_said_plainly(self):
+        """7 Dec: when no retry can put a photo or file in place, the letter
+        names a file that is not there. The operator is told how many."""
+        from alb.poller import loop
+        cycle = loop.Cycle()
+        cycle.fetched = 1
+        cycle.duplicate = 1
+        cycle.media_lost = 1
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli._report(cycle, once=False)
+        self.assertIn("file not saved 1 (ask for it again)", out.getvalue())

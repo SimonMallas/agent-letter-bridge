@@ -119,6 +119,27 @@ def promote(state, update_id, letter_id, asset_id=None):
             _mark_ready(child)
 
 
+def adopt_staged(state, update_id, fresh_id, asset_id, letter_id):
+    """Rename a freshly staged copy to the asset id a letter already names.
+
+    For a redelivery whose first staged copy was lost before it was put in
+    place. Only when that id is neither staged nor placed: an existing copy,
+    even a damaged one, is never replaced. Raises MediaError when it cannot.
+    """
+    fresh_id = _safe_asset(fresh_id)
+    asset_id = _safe_asset(asset_id)
+    letter_id = _safe_letter(letter_id)
+    staging = media_root(state) / "staging" / _safe_update_id(update_id)
+    src = staging / fresh_id
+    dest = staging / asset_id
+    if not _has_content(src / "content"):
+        raise MediaError("asset missing")
+    if os.path.lexists(dest) or os.path.lexists(media_root(state) / letter_id / asset_id):
+        raise MediaError("asset in the way")
+    os.rename(src, dest)
+    durable.fsync_dir(staging)
+
+
 def discard_staging(state, update_id):
     """Drop leftover staging/<update-id>/ after a duplicate redelivery."""
     key = _safe_update_id(update_id)

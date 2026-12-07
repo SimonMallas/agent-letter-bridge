@@ -1464,9 +1464,8 @@ EXTRA = {
         '                pass'),
     "dedup recovers the stored letter asset": (
         POLLER, "tests.test_media",
-        "                            media_store.promote(state, item[\"update_id\"],\n"
-        "                                                found.stem, advertised)",
-        "                            pass"),
+        "        media_store.promote(state, update_id, letter_id, advertised)\n        return True\n",
+        "        return True\n"),
     "msgindex writers take an exclusive flock": (
         MSGINDEX, "tests.test_msgindex",
         "        fcntl.flock(fd, fcntl.LOCK_EX)",
@@ -1814,26 +1813,41 @@ EXTRA = {
         '            extra["media_status"] = "fetch-failed"\n'),
     "a file not placed is not acked": (
         POLL, "tests.test_bridge",
-        "                    except media_store.MediaError:\n"
-        "                        pass  # nothing staged to place; a retry cannot help\n",
+        "                    media_store.promote(state, item[\"update_id\"], letter_id,\n"
+        "                                        extra[\"media_asset_id\"])\n",
+        "                    try:\n"
+        "                        media_store.promote(state, item[\"update_id\"], letter_id,\n"
+        "                                            extra[\"media_asset_id\"])\n"
         "                    except (media_store.MediaError, OSError):\n"
         "                        pass\n"),
     "a failed retry keeps the staged copy": (
         POLL, "tests.test_media",
-        "                        except media_store.MediaError:\n"
-        "                            pass\n"
-        "                    media_store.discard_staging(",
-        "                        except (media_store.MediaError, OSError):\n"
-        "                            pass\n"
-        "                    media_store.discard_staging("),
+        "        return True\n    except media_store.MediaError:\n        pass\n",
+        "        return True\n    except (media_store.MediaError, OSError):\n        pass\n"),
     "nothing left to place is consumed": (
         POLL, "tests.test_media",
-        "                        except media_store.MediaError:\n"
-        "                            pass\n"
-        "                    media_store.discard_staging(",
-        "                        except KeyError:\n"
-        "                            pass\n"
-        "                    media_store.discard_staging("),
+        "        return False\n    try:\n        media_store.adopt_staged(",
+        "        raise media_store.MediaError(\"held\")\n    try:\n        media_store.adopt_staged("),
+    "a lost staged copy is replaced by the fresh download": (
+        POLL, "tests.test_media",
+        "        media_store.adopt_staged(state, update_id, fresh_id, advertised, letter_id)\n",
+        "        raise media_store.MediaError(\"not adopted\")\n"),
+    "a fresh copy must match the letter": (
+        POLL, "tests.test_media",
+        "    if not fresh_id or any(fresh.get(key) != meta.get(key)\n",
+        "    if not fresh_id or False and any(fresh.get(key) != meta.get(key)\n"),
+    "a lost file is counted": (
+        POLL, "tests.test_media",
+        "        result.media_lost += 1\n",
+        "        pass\n"),
+    "a lost file is reported": (
+        CLI, "tests.test_cycle_report",
+        "    if lost:\n",
+        "    if False:\n"),
+    "a fresh copy never replaces an existing one": (
+        MEDIA, "tests.test_media",
+        "    if os.path.lexists(dest) or os.path.lexists(media_root(state) / letter_id / asset_id):\n",
+        "    if False:\n"),
     "an animation is not downloaded as a document": (
         TG, "tests.test_telegram_adapter",
         '    if message.get("animation"):\n        return "animation"\n',

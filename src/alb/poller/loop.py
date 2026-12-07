@@ -148,6 +148,9 @@ class Cycle(list):
     published = 0
     denied = 0
     duplicate = 0
+    # Letters whose photo or file could not be put in place on any retry:
+    # they name a file that is not there.
+    media_lost = 0
 
 
 def _join_marker(text, marker):
@@ -195,6 +198,34 @@ def _inbound_text_and_media(platform, state, item):
     if kind in ("photo", "voice", "sticker", "animation", "document"):
         return _join_marker(body, f"[{kind} received; content not carried]"), extra
     return body, extra
+
+
+def _place_on_retry(state, update_id, letter_id, advertised, meta, fresh):
+    """Put a redelivered letter's photo or file in place, by what is on disk.
+
+    The copy the letter names is placed, staged or already moved. If it is
+    gone, but this redelivery downloaded the file again with the type and
+    size the letter gives, that fresh copy is placed under the letter's id.
+    An OSError leaves before the staging is discarded, so the next retry
+    still has every copy. Returns False only when neither copy exists: then
+    no retry can bring the file back, and holding the update would stop
+    every message behind it.
+    """
+    try:
+        media_store.promote(state, update_id, letter_id, advertised)
+        return True
+    except media_store.MediaError:
+        pass
+    fresh_id = fresh.get("media_asset_id")
+    if not fresh_id or any(fresh.get(key) != meta.get(key)
+                           for key in ("media_kind", "media_type", "media_bytes")):
+        return False
+    try:
+        media_store.adopt_staged(state, update_id, fresh_id, advertised, letter_id)
+        media_store.promote(state, update_id, letter_id, advertised)
+    except media_store.MediaError:
+        return False
+    return True
 
 
 _OVER_LIMIT = "[document not carried: over the 20 MB limit]"
@@ -340,14 +371,11 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
                 result.append(letter_id)
                 result.published += 1
                 if extra.get("media_asset_id"):
-                    # An OSError is not caught: the letter names a file that
-                    # is not in place, so the update must not be acked. It
-                    # comes again, and the retry below places the file.
-                    try:
-                        media_store.promote(state, item["update_id"], letter_id,
-                                            extra["media_asset_id"])
-                    except media_store.MediaError:
-                        pass  # nothing staged to place; a retry cannot help
+                    # Not caught: the letter names a file that is not in place,
+                    # so the update must not be acked. It comes again, and the
+                    # retry below decides by what is on disk.
+                    media_store.promote(state, item["update_id"], letter_id,
+                                        extra["media_asset_id"])
                 if message_id:
                     msgindex.record(state, name, chat_id, message_id,
                                     letter_id)
@@ -371,17 +399,10 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
                         stored = None
                     advertised = (stored.meta.get("media_asset_id")
                                   if stored is not None else "")
-                    if advertised:
-                        # An OSError leaves before the staging is discarded:
-                        # the staged copy may be the only one, and the next
-                        # retry needs it. Only "nothing left to place" is
-                        # final; holding the update for that would stop
-                        # every message behind it, for nothing.
-                        try:
-                            media_store.promote(state, item["update_id"],
-                                                found.stem, advertised)
-                        except media_store.MediaError:
-                            pass
+                    if advertised and not _place_on_retry(
+                            state, item["update_id"], found.stem, advertised,
+                            stored.meta, extra_media):
+                        result.media_lost += 1
                     media_store.discard_staging(state, item["update_id"])
         else:
             result.denied += 1

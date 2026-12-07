@@ -391,6 +391,35 @@ class OneCycle(unittest.TestCase):
             self.root / "state", path.stem, letter.meta["media_asset_id"])[:5], b"%PDF-")
         self.assertIs(media_store.promote, real)
 
+    def test_a_lost_staged_copy_is_replaced_and_then_confirmed(self):
+        """The retry that finds the original staged copy gone puts the fresh
+        download in place, confirms, and does not ring again."""
+        import errno
+        import shutil
+        from alb.letter import store as letters
+        from alb.media import store as media_store
+
+        class Docs(FakePlatform):
+            def download_document(self, file_id):
+                return b"%PDF-1.7\n%%EOF\n"
+
+        platform = Docs([{"update_id": 1, "chat_id": "111", "text": "",
+                          "caption": "", "media_kind": "document",
+                          "document_file_id": "d", "document_name": "q.pdf"}])
+        transport = FakeTransport()
+        with mock.patch.object(media_store, "promote",
+                               side_effect=OSError(errno.EIO, "rename failed")):
+            with self.assertRaises(OSError):
+                self._cycle(platform, transport)
+        (path,) = list((self.root / "inbox").glob("*.md"))
+        advertised = letters.resolve(path.parent, path.stem).meta["media_asset_id"]
+        shutil.rmtree(self.root / "state" / "media" / "staging" / "1" / advertised)
+        self._cycle(platform, transport)
+        self.assertEqual(platform.confirmed, 1)
+        self.assertEqual(len(transport.rung), 1)
+        self.assertEqual(media_store.load_content(
+            self.root / "state", path.stem, advertised)[:5], b"%PDF-")
+
     def test_a_quiet_cycle_still_confirms_and_heartbeats(self):
         platform = FakePlatform([])
         self._cycle(platform, FakeTransport())
