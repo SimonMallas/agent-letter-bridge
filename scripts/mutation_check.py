@@ -550,7 +550,22 @@ EXTRA = {
         '        elif False:'),
     "a kept token-less config stops setup before any question": (
         WIZARD, "tests.test_setup",
-        '    if env_file.exists() and not _saved_has_token(env_file):', '    if False:'),
+        '    if odd or (env_file.exists() and not _saved_has_token(env_file)):', '    if odd:'),
+    "a linked or odd config leaf stops setup before any question": (
+        WIZARD, "tests.test_setup",
+        '    odd = [leaf for leaf in (env_file, root / "allowlist.json") if _not_a_plain_file(leaf)]',
+        '    odd = []'),
+    "a dangling link is not a plain file": (
+        WIZARD, "tests.test_setup",
+        '        return not stat.S_ISREG(os.lstat(path).st_mode)',
+        '        return not stat.S_ISREG(os.stat(path).st_mode)'),
+    "a private file is only ever created new": (
+        WIZARD, "tests.test_setup",
+        '    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)',
+        '    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC'),
+    "a private file's mode is stated, not inherited": (
+        WIZARD, "tests.test_setup",
+        '        os.fchmod(handle.fileno(), FILE_MODE)\n', ''),
     "a blank token paste is asked again": (
         WIZARD, "tests.test_setup",
         '            if blanks >= _BLANK_TOKEN_TRIES:', '            if True:'),

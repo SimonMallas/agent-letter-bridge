@@ -67,16 +67,37 @@ _TELEGRAM_TOKEN = re.compile(r"[0-9]{6,12}:[A-Za-z0-9_-]{30,50}")
 
 
 def _write_private(path, text):
-    """Create with the mode already set, never set it afterwards.
+    """Create a new file with the mode already set, never set it afterwards.
 
     os.open with the mode in the call closes the window in which the file
     exists at the umask's permissions - which on a default umask is
     world-readable, and this file holds a token.
+
+    Only ever a new file: exclusive and not following a link, so nothing
+    already at the path - a file, or a link swapped in after setup checked
+    it - is written through or replaced (Codex HOLD, 7 Dec). The mode is
+    set on the open file, not on a path that could change.
     """
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, FILE_MODE)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags, FILE_MODE)
+    except FileExistsError as exc:
+        raise SetupError(f"{path} appeared while setup ran, so nothing was "
+                         "written to it. Run setup again with a new root.") from exc
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        os.fchmod(handle.fileno(), FILE_MODE)
         handle.write(text)
-    os.chmod(path, FILE_MODE)
+
+
+def _not_a_plain_file(path):
+    """True when something other than a regular file is at path: a link,
+    dangling or not, a folder, or a device. Nothing there is not this."""
+    try:
+        return not stat.S_ISREG(os.lstat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
 
 
 def _yes(answer):
@@ -389,13 +410,25 @@ def init(root, console, chat_id_reader=None, panes=None, helper_found=None,
     # the blank file. Stop before any question and before the folder's mode
     # is touched. Nothing is removed or advised for removal: the allowlist
     # beside it may hold chats someone allowed (Codex HOLDs, 7 Dec).
+    #
+    # A link or anything else that is not a plain file at either name stops
+    # the same way: Path.exists() calls a dangling link absent, and the token
+    # was written to wherever it pointed (Codex HOLD, 7 Dec).
     env_file = root / "bridge.env"
-    if env_file.exists() and not _saved_has_token(env_file):
-        console.say(f"{env_file} already exists and has no token setup can")
-        console.say("read. Setup never changes an existing bridge.env, so it")
-        console.say("stops here. Nothing was asked and nothing was changed.")
+    odd = [leaf for leaf in (env_file, root / "allowlist.json") if _not_a_plain_file(leaf)]
+    if odd or (env_file.exists() and not _saved_has_token(env_file)):
+        if odd:
+            console.say(f"{odd[0]} is not a plain file (it may be a link).")
+            console.say("Setup never writes through one, so it stops here.")
+        else:
+            console.say(f"{env_file} already exists and has no token setup can")
+            console.say("read. Setup never changes an existing bridge.env, so it")
+            console.say("stops here.")
+        console.say("Nothing was asked and nothing was changed.")
         console.say("Tell your agent: run setup again with a new root folder,")
         console.say("not this one. Leave this folder as it is.")
+        if odd:
+            raise SetupError(f"{odd[0]} is not a plain file; run setup again with a new root")
         raise SetupError(f"{env_file} has no token setup can read; "
                          "run setup again with a new root")
 

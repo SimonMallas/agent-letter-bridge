@@ -2761,6 +2761,74 @@ class FourCorrections(Base):
         self.assertNotIn("remove", said.lower())
         self.assertIn("new root", error)
 
+    def _linked_leaf_stops(self, leaf, target_exists):
+        """A symlink at bridge.env or allowlist.json, dangling or not, stops
+        setup before any question. Nothing is written through it, and the
+        link and its target are left as they were."""
+        self.root.mkdir(parents=True)
+        outside = pathlib.Path(self.tmp.name) / f"outside-{leaf}"
+        if target_exists:
+            outside.write_text("ALB_TOKEN=\n", encoding="utf-8")
+        link = self.root / leaf
+        link.symlink_to(outside)
+        checks = []
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(answers=["print", ""], secrets=(FAKE_TOKEN,),
+                          token_check=lambda token: checks.append(token))
+        self.assertEqual(checks, [])
+        self.assertEqual(self.console.asked, [])
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), str(outside))
+        if target_exists:
+            self.assertEqual(outside.read_text(encoding="utf-8"), "ALB_TOKEN=\n")
+        else:
+            self.assertFalse(outside.exists())
+        said = " ".join(self.console.transcript.split())
+        self.assertIn("is not a plain file", said)
+        self.assertIn("run setup again with a new root folder", said)
+        self.assertNotIn("remove", said.lower())
+
+    def test_a_linked_config_or_allowlist_stops_before_any_question(self):
+        """Codex HOLD on 988ee2b: a dangling bridge.env symlink passed
+        Path.exists() as absent, and the token was written to its target."""
+        for leaf in ("bridge.env", "allowlist.json"):
+            for target_exists in (False, True):
+                with self.subTest(leaf=leaf, target_exists=target_exists):
+                    self.root = pathlib.Path(self.tmp.name) / f"alb-{leaf}-{target_exists}"
+                    self._linked_leaf_stops(leaf, target_exists)
+
+    def test_a_link_swapped_in_after_the_check_is_not_written_through(self):
+        """The check runs before the questions. A link that appears at
+        bridge.env while the token is checked must still not be followed."""
+        outside = pathlib.Path(self.tmp.name) / "outside-swap"
+
+        def checker(token):
+            (self.root / "bridge.env").symlink_to(outside)
+
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(answers=["print", ""], token_check=checker)
+        self.assertFalse(outside.exists())
+        self.assertTrue((self.root / "bridge.env").is_symlink())
+
+    def test_a_private_file_is_created_new_and_never_through_a_link(self):
+        target = pathlib.Path(self.tmp.name) / "target"
+        target.write_text("kept\n", encoding="utf-8")
+        link = pathlib.Path(self.tmp.name) / "link"
+        link.symlink_to(target)
+        with self.assertRaises(wizard.SetupError):
+            wizard._write_private(link, "secret\n")
+        with self.assertRaises(wizard.SetupError):
+            wizard._write_private(target, "secret\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "kept\n")
+        fresh = pathlib.Path(self.tmp.name) / "fresh"
+        old = os.umask(0o377)  # would leave it 0400: the mode is stated, not inherited
+        try:
+            wizard._write_private(fresh, "secret\n")
+        finally:
+            os.umask(old)
+        self.assertEqual(mode(fresh), 0o600)
+        self.assertEqual(fresh.read_text(encoding="utf-8"), "secret\n")
+
     def test_a_kept_config_without_a_token_key_stops_the_same_way(self):
         said, _ = self._stopped_run(b"ALB_NOTIFIER=rex\nALB_SURFACE=%1\n")
         self.assertIn("has no token setup can read", said)
