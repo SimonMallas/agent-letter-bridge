@@ -155,8 +155,9 @@ Setup lists the terminal panes it can see and asks for your pane id:
   your pane id:
 ```
 
-Paste the id of the pane you are working in. Setup will not guess: a line in
-the wrong pane shows up in someone else's work. In cmux it then offers to
+Paste the id of the pane your agent is in: the first word of its line (the
+whole line works too). Setup will not guess: if you pick the wrong pane, the
+line it types goes there instead. In cmux it then offers to
 start the bridge in its own pane; press **Enter** to start it. In tmux it
 prints the command to run in a pane you leave open.
 

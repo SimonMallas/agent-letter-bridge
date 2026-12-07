@@ -178,8 +178,9 @@ Setup lists the terminal panes it can see and asks for your pane id:
   your pane id:
 ```
 
-Paste the id of the pane you are working in. Setup will not guess: a line in
-the wrong pane shows up in someone else's work. Then it offers to start the
+Paste the id of the pane your agent is in: the first word of its line (the
+whole line works too). Setup will not guess: if you pick the wrong pane, the
+line it types goes there instead. Then it offers to start the
 bridge in its own pane. Press **Enter** to start it.
 
 ## 7. Test it
