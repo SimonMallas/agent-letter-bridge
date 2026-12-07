@@ -1312,7 +1312,10 @@ class ARerunIntoIntegratedActuallyBecomesIntegrated(Base):
         """If the keys do not land, the mode must not be claimed."""
         self.run_init(["print"])
         env_path = self.root / "bridge.env"
-        env_path.write_text("this is not = a config\x00", encoding="utf-8")
+        # It holds a token, so the early stop for a token-less file does not
+        # end the run before the keys are tried.
+        env_path.write_text(f"ALB_TOKEN={FAKE_TOKEN}\nthis is not = a config\x00",
+                            encoding="utf-8")
         _console, result = self.run_init(
             ["alpha", "y", "print"],
             letterbox_dir=self.listed_dir(),
@@ -2676,13 +2679,14 @@ class FourCorrections(Base):
         env.write_bytes(b"ALB_TOKEN=\xff\n")
         os.chmod(env, 0o600)
         before = env.read_bytes()
-        console, result = self.run_init(
-            answers=["print", ""], secrets=(FAKE_TOKEN,))
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(answers=["print", ""], secrets=(FAKE_TOKEN,))
         self.assertEqual(env.read_bytes(), before)
-        self.assertNotIn(FAKE_TOKEN.encode(), before)
-        self.assertFalse(result["has_token"])
-        self.assertEqual(result["resident"], "incomplete")
-        self.assertIn("put a token in bridge.env", console.transcript)
+        self.assertEqual(self.console.asked, [])
+        said = " ".join(self.console.transcript.split())
+        self.assertIn("cannot be read", said)
+        self.assertIn("do not remove it unless you know it is yours", said)
+        self.assertNotIn("Tell your agent: remove", said)
 
     def test_a_refused_token_then_a_blank_paste_is_not_a_finished_install(self):
         from alb.cli import _init_status
@@ -2729,22 +2733,26 @@ class FourCorrections(Base):
         self.assertNotIn("--status", quiet)
         self.assertIn("To finish: message the bot yourself", quiet)
 
-    def test_a_kept_blank_token_is_still_missing(self):
-        from alb.bridge import run
+    def test_a_kept_blank_token_stops_before_any_question(self):
+        """Codex HOLD on b3f0c37: a bridge.env left with no token by an
+        earlier run was a dead end. A rerun asked for and checked a new
+        token, then kept the blank file. Setup never changes an existing
+        bridge.env, so it stops first, asks nothing, and says what to do."""
         self.root.mkdir(parents=True)
         env = self.root / "bridge.env"
         env.write_text("ALB_TOKEN=\n", encoding="utf-8")
         os.chmod(env, 0o600)
-        console, result = self.run_init(
-            answers=["print", ""], secrets=(FAKE_TOKEN,))
-        saved = env.read_text(encoding="utf-8")
-        self.assertNotIn(FAKE_TOKEN, saved)
-        self.assertEqual(saved, "ALB_TOKEN=\n")
-        self.assertFalse(result["has_token"])
-        self.assertIn("put a token in bridge.env", console.transcript)
-        with self.assertRaises(run.ConfigError) as caught:
-            run.load_config(env)
-        self.assertIn("ALB_TOKEN", str(caught.exception))
+        checks = []
+        with self.assertRaises(wizard.SetupError) as caught:
+            self.run_init(answers=["print", ""], secrets=(FAKE_TOKEN,),
+                          token_check=lambda token: checks.append(token))
+        self.assertEqual(env.read_text(encoding="utf-8"), "ALB_TOKEN=\n")
+        self.assertEqual(self.console.asked, [])
+        self.assertEqual(checks, [])
+        said = " ".join(self.console.transcript.split())
+        self.assertIn("An earlier setup in this folder did not finish", said)
+        self.assertIn(f"remove {env} and {self.root / 'allowlist.json'}, then run setup again", said)
+        self.assertIn("no token", str(caught.exception))
 
     def test_a_kept_token_stays_the_saved_one(self):
         self.root.mkdir(parents=True)

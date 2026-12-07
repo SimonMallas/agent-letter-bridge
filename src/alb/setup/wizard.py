@@ -391,6 +391,29 @@ def init(root, console, chat_id_reader=None, panes=None, helper_found=None,
     os.chmod(root, DIR_MODE)
     summary["kept" if existed else "created"].append(str(root))
 
+    # A bridge.env with no token this run can read is left by a setup that
+    # did not finish. Setup never changes an existing bridge.env, so going
+    # on would ask for a token and then keep the blank file. Stop before
+    # any question and say what to do (Codex HOLD on b3f0c37, 7 Dec).
+    # A file it cannot read may still hold a token, so removal is advised
+    # only for one that reads as text and has none.
+    env_file = root / "bridge.env"
+    if env_file.exists() and not _saved_has_token(env_file):
+        try:
+            env_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            console.say(f"{env_file} cannot be read, so setup stops here and")
+            console.say("asks nothing. It may hold a token: do not remove it")
+            console.say("unless you know it is yours. Or choose another root.")
+            raise SetupError(f"{env_file} cannot be read, so setup stopped before asking anything")
+        allow_file = root / "allowlist.json"
+        console.say("An earlier setup in this folder did not finish: its")
+        console.say("bridge.env has no token. Setup never changes an existing")
+        console.say("bridge.env, so it stops here and asks nothing.")
+        console.say(f"Tell your agent: remove {env_file} and {allow_file},")
+        console.say("then run setup again.")
+        raise SetupError(f"{env_file} has no token, so setup stopped before asking anything")
+
     # 2. Standalone or integrated.
     #
     # A terminal that already names a seat uses it and does not ask.
