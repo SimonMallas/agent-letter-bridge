@@ -2818,11 +2818,18 @@ class FourCorrections(Base):
         limits = text.split("## Stated limitations", 1)[1]
         for sentence in (
                 "**Setup trusts the path to its root while it runs, and does not pin it.**",
-                "It does not pin the root folder or the folders above it.",
-                "can send a new `bridge.env`, token included, to another folder.",
-                "Put a root only in a folder that no other user can write to.",
-                "is not protected while setup runs, wherever that folder is."):
+                "Before its first question, setup refuses",
+                "Both hold only at those moments.",
+                "A link that replaces one of these files later in the run is not refused",
+                "Setup does not pin the root folder or the folders above it",
+                "a new `bridge.env`, token included, can be created in another folder.",
+                "or to the folder holding one of the folders above it",
+                "A process running as the same user typically has that",
+                "Put a root only in a folder that no other user can write to, "
+                "below folders no other user can rename or replace.",
+                "A root anywhere else is not protected while setup runs."):
             self.assertIn(sentence, limits)
+        self.assertNotIn("never written through", text)
 
     def test_a_private_file_is_created_new_and_never_through_a_link(self):
         target = pathlib.Path(self.tmp.name) / "target"

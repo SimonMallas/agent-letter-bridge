@@ -96,16 +96,21 @@ capability boundary.
 first poll.** Revoke and re-issue the token if its history is unknown.
 
 **Setup trusts the path to its root while it runs, and does not pin it.**
-Setup refuses a `bridge.env` or `allowlist.json` that is a link or anything
-but a plain file, and creates both only as new files, without following a link
-at that name. It does not pin the root folder or the folders above it. A
-process that can rename the root, or a folder above it, while setup runs can
-send a new `bridge.env`, token included, to another folder. That needs write
-access to the folder holding the root. A process running as the same user
-already has that, and can already read every `bridge.env` and change the
-installed code, so it is out of scope. Put a root only in a folder that no
-other user can write to. A root in a folder another user can write to is not
-protected while setup runs, wherever that folder is.
+Before its first question, setup refuses a `bridge.env` or `allowlist.json`
+that it finds is a link or anything but a plain file. When it creates either
+file, it creates a new file only, without following a link at that name. Both
+hold only at those moments. A link that replaces one of these files later in
+the run is not refused, and keys setup adds to an existing `bridge.env` are
+appended through whatever is at that name. Setup does not pin the root folder
+or the folders above it: if one of them is renamed or replaced while setup
+runs, a new `bridge.env`, token included, can be created in another folder.
+Doing any of this needs write access to the folder holding the root, or to
+the folder holding one of the folders above it, as that system's permissions
+and sticky rules allow. A process running as the same user typically has
+that, and can typically already read every `bridge.env` and change the
+installed code, so this is out of scope. Put a root only in a folder that no
+other user can write to, below folders no other user can rename or replace.
+A root anywhere else is not protected while setup runs.
 
 **Slack: both tokens sit in the receiving process.** The app-level token opens
 the Socket Mode connection; the bot token is needed on the same side to read
