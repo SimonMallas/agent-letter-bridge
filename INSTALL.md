@@ -228,8 +228,10 @@ the line that says `running claude-code`. Pasting the whole line works too.
 Not the line marked `(this terminal)`: that is setup itself, and setup
 refuses it. **It will not pick one** — a listing can't tell which pane holds
 your agent, and a ring typed into the wrong pane lands in someone else's
-session. Setup writes the id you paste into `bridge.env` as `ALB_SURFACE`;
-you do not edit the file.
+session. On a new install, setup writes the id you paste into `bridge.env`
+as `ALB_SURFACE`; you do not edit the file. On a rerun, a pane id already in
+`bridge.env` is kept and setup says so. If the pane you pick is a different
+kind from the one kept, setup does not call the ring set up.
 
 ### What it will not do
 
@@ -274,7 +276,7 @@ those files say now, which is not proof of what a running process loaded.
 | --- | --- | --- |
 | `ALB_TOKEN` | your bot token | **required** |
 | `ALB_SURFACE` | the pane to ring on | **standalone only.** Required there for a ring, and init will not start a poller without one. Integrated mode never reads it — see the per-mode table in Step 6 |
-| `ALB_NOTIFIER` | `cmux` or `tmux` | `cmux` |
+| `ALB_NOTIFIER` | `cmux`, `tmux`, `herdr` or `rex` | `cmux` |
 | `ALB_TO` | who the letter is addressed to | `agent` |
 | `ALB_FROM` | who the letter is from | `telegram-bridge` |
 | `ALB_MAIL_ROOT` | **[integrated]** the inbox to deliver into | none |
@@ -310,7 +312,7 @@ nothing:
 | `ALB_TOKEN` | required | required |
 | `ALB_MAIL_ROOT`, `ALB_TO` | not used | **required** — they are one route, and setup refuses half of each |
 | `ALB_SURFACE` | **required for a ring** | **not read.** Do not set it; nothing will ever consult it |
-| `ALB_NOTIFIER` | `cmux` (default) or `tmux` | not used |
+| `ALB_NOTIFIER` | `cmux` (default), `tmux`, `herdr` or `rex` | not used |
 | `ALB_BUS_BINARY` | not used | the doorbell helper, if it is not on `PATH` |
 
 Where the bridge may RUN differs too. A standalone cmux ring must be started
@@ -323,25 +325,31 @@ reports what the helper RETURNED — `delivered` means the call succeeded, not
 that the pane you meant received anything. Watching the intended pane while a
 message arrives is the only thing that shows the second.
 
-`alb --init` lists your panes in Step 4. To find them again yourself:
+**Setup sets the ring for you.** `alb --init` lists your panes in Step 4,
+and the id you paste there is written to `bridge.env`. You do not add these
+keys by hand on an install.
+
+The one time to edit them is to re-pin after a multiplexer restart (below),
+when the pane id has changed. List the panes again:
 
 ```sh
 cmux --id-format uuids tree --all                                       # cmux
 tmux list-panes -a -F '#{pane_id} #{session_name}:#{window_index}.#{pane_index}'   # tmux
+herdr agent list                                                        # herdr
+rex block ls -A --short=false                                           # rex
 ```
 
-Add the id to `~/.alb/bridge.env`:
+Then change only the id on the existing `ALB_SURFACE=` line in
+`~/.alb/bridge.env`, to the id of the pane your agent is in now, of the same
+kind as before. Leave every other line as it is. If you are an agent, the
+person names the pane: you may list panes, but you do not choose one.
 
-```
-ALB_SURFACE=<the id of your agent's pane>
-ALB_NOTIFIER=tmux          # only if you use tmux; cmux is the default
-```
-
-**Paste a real id, not the line above.** Placeholder values are refused by
-name, because a fake pane id is the one wrong setting that produces no error
-anywhere: ring failures are swallowed on purpose so a dead notifier never costs
-a letter. Not setting `ALB_SURFACE` at all is fully supported and reports
-itself as `disabled`.
+**Paste a real id.** Placeholder values are refused by name, because a fake
+pane id is the one wrong setting that produces no error anywhere: ring
+failures are swallowed on purpose so a dead notifier never costs a letter.
+A bridge with no `ALB_SURFACE` still delivers, and `alb --status` reports the
+ring as `disabled`, but setup does not count that as an install: mail that
+nothing announces is a dead drop.
 
 **[integrated] Skip `ALB_SURFACE` entirely.** Your doorbell helper resolves the
 recipient's pane itself. Set `ALB_TO` to the agent's exact participant name

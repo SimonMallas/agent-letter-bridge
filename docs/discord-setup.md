@@ -157,9 +157,13 @@ Setup lists the terminal panes it can see and asks for your pane id:
 
 Paste the id of the pane your agent is in: the first word of its line (the
 whole line works too). Setup will not guess: if you pick the wrong pane, the
-line it types goes there instead. In cmux it then offers to
-start the bridge in its own pane; press **Enter** to start it. In tmux it
-prints the command to run in a pane you leave open.
+line it types goes there instead.
+Inside cmux, setup then offers to start the bridge in its own pane;
+press **Enter** to start it. If the allowlist is still empty, it asks first,
+and the answer it assumes is no. With tmux, Herdr or Rex, the setup terminal
+becomes the bridge without a question: leave it open. If the allowlist is
+still empty there, it does not start, and setup prints the command to run in
+a pane you leave open once your id is in.
 
 ## 7. Test it
 

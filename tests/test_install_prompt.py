@@ -120,6 +120,33 @@ class TheInstallPrompt(unittest.TestCase):
         self.assertIn("you do not edit the file", install)
         self.assertNotIn("Copy the id into `bridge.env`", install)
 
+    def test_the_install_page_edits_the_ring_only_to_re_pin(self):
+        """Codex, 7 Dec: Step 6 still said to add ALB_SURFACE and
+        ALB_NOTIFIER by hand, listed only cmux and tmux, and called a
+        bell-less bridge fully supported. Setup writes the ring; the hand
+        edit is the re-pin after a restart, of the existing line."""
+        import sys
+        if str(ROOT / "src") not in sys.path:
+            sys.path.insert(0, str(ROOT / "src"))
+        from alb.bridge.run import NOTIFIERS
+        install = " ".join(self.pages()["install"].split())
+        self.assertNotIn("Add the id to `~/.alb/bridge.env`", install)
+        self.assertNotIn("is fully supported and reports itself", install)
+        self.assertIn("Setup sets the ring for you.", install)
+        self.assertIn("change only the id on the existing `ALB_SURFACE=` line", install)
+        self.assertIn("setup does not count that as an install", install)
+        listed = "`" + "`, `".join(NOTIFIERS[:-1]) + "` or `" + NOTIFIERS[-1] + "`"
+        self.assertIn("| `ALB_NOTIFIER` | " + listed + " | `cmux` |", install)
+        self.assertIn("On a rerun, a pane id already in `bridge.env` is kept", install)
+
+    def test_the_slack_and_discord_guides_say_how_the_bridge_starts(self):
+        for name in ("discord-setup.md", "slack-setup.md"):
+            page = " ".join((ROOT / "docs" / name).read_text(encoding="utf-8").split())
+            self.assertIn("the setup terminal becomes the bridge without a question", page)
+            self.assertIn("the answer it assumes is no", page)
+            self.assertNotIn("In tmux it prints the command", page)
+            self.assertNotIn("Then it offers to start the bridge in its own pane.", page)
+
 
 if __name__ == "__main__":
     unittest.main()
