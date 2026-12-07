@@ -551,10 +551,6 @@ EXTRA = {
     "a kept token-less config stops setup before any question": (
         WIZARD, "tests.test_setup",
         '    if env_file.exists() and not _saved_has_token(env_file):', '    if False:'),
-    "an unreadable kept config is never advised for removal": (
-        WIZARD, "tests.test_setup",
-        '        try:\n            env_file.read_text(encoding="utf-8")\n',
-        '        try:\n            pass\n'),
     "a blank token paste is asked again": (
         WIZARD, "tests.test_setup",
         '            if blanks >= _BLANK_TOKEN_TRIES:', '            if True:'),

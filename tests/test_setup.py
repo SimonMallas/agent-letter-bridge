@@ -2674,19 +2674,9 @@ class FourCorrections(Base):
         self.assertNotIn("The bridge keeps its own folder.", text)
 
     def test_a_kept_file_that_is_not_text_does_not_crash(self):
-        self.root.mkdir(parents=True)
-        env = self.root / "bridge.env"
-        env.write_bytes(b"ALB_TOKEN=\xff\n")
-        os.chmod(env, 0o600)
-        before = env.read_bytes()
-        with self.assertRaises(wizard.SetupError):
-            self.run_init(answers=["print", ""], secrets=(FAKE_TOKEN,))
-        self.assertEqual(env.read_bytes(), before)
-        self.assertEqual(self.console.asked, [])
-        said = " ".join(self.console.transcript.split())
-        self.assertIn("cannot be read", said)
-        self.assertIn("do not remove it unless you know it is yours", said)
-        self.assertNotIn("Tell your agent: remove", said)
+        said, _ = self._stopped_run(b"ALB_TOKEN=\xff\n")
+        self.assertIn("has no token setup can read", said)
+        self.assertNotIn("remove", said.lower())
 
     def test_a_refused_token_then_a_blank_paste_is_not_a_finished_install(self):
         from alb.cli import _init_status
@@ -2733,26 +2723,48 @@ class FourCorrections(Base):
         self.assertNotIn("--status", quiet)
         self.assertIn("To finish: message the bot yourself", quiet)
 
-    def test_a_kept_blank_token_stops_before_any_question(self):
-        """Codex HOLD on b3f0c37: a bridge.env left with no token by an
-        earlier run was a dead end. A rerun asked for and checked a new
-        token, then kept the blank file. Setup never changes an existing
-        bridge.env, so it stops first, asks nothing, and says what to do."""
+    def _stopped_run(self, env_bytes, allow_text=None, root_mode=0o755):
+        """An existing root holding a token-less bridge.env: run init and
+        return what it said and what is on disk afterwards."""
         self.root.mkdir(parents=True)
+        os.chmod(self.root, root_mode)
         env = self.root / "bridge.env"
-        env.write_text("ALB_TOKEN=\n", encoding="utf-8")
+        env.write_bytes(env_bytes)
         os.chmod(env, 0o600)
+        allow = self.root / "allowlist.json"
+        if allow_text is not None:
+            allow.write_text(allow_text, encoding="utf-8")
+            os.chmod(allow, 0o600)
         checks = []
         with self.assertRaises(wizard.SetupError) as caught:
             self.run_init(answers=["print", ""], secrets=(FAKE_TOKEN,),
                           token_check=lambda token: checks.append(token))
-        self.assertEqual(env.read_text(encoding="utf-8"), "ALB_TOKEN=\n")
-        self.assertEqual(self.console.asked, [])
         self.assertEqual(checks, [])
-        said = " ".join(self.console.transcript.split())
-        self.assertIn("An earlier setup in this folder did not finish", said)
-        self.assertIn(f"remove {env} and {self.root / 'allowlist.json'}, then run setup again", said)
-        self.assertIn("no token", str(caught.exception))
+        self.assertEqual(self.console.asked, [])
+        self.assertEqual(env.read_bytes(), env_bytes)
+        self.assertEqual(mode(self.root), root_mode)
+        if allow_text is not None:
+            self.assertEqual(allow.read_text(encoding="utf-8"), allow_text)
+        return " ".join(self.console.transcript.split()), str(caught.exception)
+
+    def test_a_kept_blank_token_stops_before_any_question(self):
+        """Codex HOLDs on b3f0c37 and 38e5852: a bridge.env left with no token
+        was a dead end, because a rerun asked for a token and kept the blank
+        file. Setup stops first and changes nothing, not even the folder's
+        mode. It never advises removing anything: the allowlist beside the
+        blank file may hold chats someone allowed."""
+        said, error = self._stopped_run(
+            b"ALB_TOKEN=\n", allow_text='{"chats": [424242424]}\n')
+        self.assertIn("has no token setup can read", said)
+        self.assertIn("Nothing was asked and nothing was changed.", said)
+        self.assertIn("Tell your agent: run setup again with a new root folder, not this one.", said)
+        self.assertNotIn("remove", said.lower())
+        self.assertIn("new root", error)
+
+    def test_a_kept_config_without_a_token_key_stops_the_same_way(self):
+        said, _ = self._stopped_run(b"ALB_NOTIFIER=rex\nALB_SURFACE=%1\n")
+        self.assertIn("has no token setup can read", said)
+        self.assertNotIn("remove", said.lower())
 
     def test_a_kept_token_stays_the_saved_one(self):
         self.root.mkdir(parents=True)

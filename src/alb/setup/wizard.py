@@ -383,6 +383,22 @@ def init(root, console, chat_id_reader=None, panes=None, helper_found=None,
         console.say("Nothing else is sent unless you ask for it explicitly.")
     console.say()
 
+    # A bridge.env with no token this run can read is left by a setup that
+    # did not finish, or is not this setup's to judge. Setup never changes an
+    # existing bridge.env, so going on would ask for a token and then keep
+    # the blank file. Stop before any question and before the folder's mode
+    # is touched. Nothing is removed or advised for removal: the allowlist
+    # beside it may hold chats someone allowed (Codex HOLDs, 7 Dec).
+    env_file = root / "bridge.env"
+    if env_file.exists() and not _saved_has_token(env_file):
+        console.say(f"{env_file} already exists and has no token setup can")
+        console.say("read. Setup never changes an existing bridge.env, so it")
+        console.say("stops here. Nothing was asked and nothing was changed.")
+        console.say("Tell your agent: run setup again with a new root folder,")
+        console.say("not this one. Leave this folder as it is.")
+        raise SetupError(f"{env_file} has no token setup can read; "
+                         "run setup again with a new root")
+
     # 1. The directory. 0700 stated, not inherited: a directory created under
     #    the default umask is 0755, and this one accumulates a canary log naming
     #    chats, an offset describing traffic, and dead letters quoting failures.
@@ -390,29 +406,6 @@ def init(root, console, chat_id_reader=None, panes=None, helper_found=None,
     root.mkdir(parents=True, exist_ok=True)
     os.chmod(root, DIR_MODE)
     summary["kept" if existed else "created"].append(str(root))
-
-    # A bridge.env with no token this run can read is left by a setup that
-    # did not finish. Setup never changes an existing bridge.env, so going
-    # on would ask for a token and then keep the blank file. Stop before
-    # any question and say what to do (Codex HOLD on b3f0c37, 7 Dec).
-    # A file it cannot read may still hold a token, so removal is advised
-    # only for one that reads as text and has none.
-    env_file = root / "bridge.env"
-    if env_file.exists() and not _saved_has_token(env_file):
-        try:
-            env_file.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            console.say(f"{env_file} cannot be read, so setup stops here and")
-            console.say("asks nothing. It may hold a token: do not remove it")
-            console.say("unless you know it is yours. Or choose another root.")
-            raise SetupError(f"{env_file} cannot be read, so setup stopped before asking anything")
-        allow_file = root / "allowlist.json"
-        console.say("An earlier setup in this folder did not finish: its")
-        console.say("bridge.env has no token. Setup never changes an existing")
-        console.say("bridge.env, so it stops here and asks nothing.")
-        console.say(f"Tell your agent: remove {env_file} and {allow_file},")
-        console.say("then run setup again.")
-        raise SetupError(f"{env_file} has no token, so setup stopped before asking anything")
 
     # 2. Standalone or integrated.
     #

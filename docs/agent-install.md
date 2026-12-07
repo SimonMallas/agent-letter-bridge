@@ -359,11 +359,10 @@ paste is asked again, with what to do. After three blanks the wizard stops
 before it writes any file, and tells the person to tell you the token did
 not go in. If they do, open the setup terminal again the same way: nothing
 was saved, so the next run starts clean. When the root you chose already
-holds a `bridge.env` with no token, from a setup that did not finish, the
-wizard stops before its first question and names two files. Remove exactly
-those two paths, without reading them, and open the setup terminal again.
-When it says instead that `bridge.env` cannot be read, remove nothing: it
-may hold a token. Tell the person, or choose another root.
+holds a `bridge.env` with no token the wizard can read, it stops before its
+first question and changes nothing. Do not remove or edit anything in that
+root: its allowlist may hold chats someone allowed. Choose a new root, and
+open the setup terminal again with that root.
 
 **Do not read that terminal.** Not before the paste, not during it, and not
 after. Do not confirm the prompt by looking. Reading it is how a key ends
