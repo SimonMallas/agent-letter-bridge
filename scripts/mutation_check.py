@@ -516,6 +516,51 @@ EXTRA = {
         WIZARD, "tests.test_setup",
         '            if entry.get("id") == surface and entry.get("own"):',
         '            if False:'),
+    "the pane list names setup's own line": (
+        WIZARD, "tests.test_setup",
+        '        if any(entry.get("own") for entry in panes):', '        if False:'),
+    "the pane list names setup's own line only when there is one": (
+        WIZARD, "tests.test_setup",
+        '        if any(entry.get("own") for entry in panes):', '        if True:'),
+    "the pane list points at the agent's program": (
+        WIZARD, "tests.test_setup",
+        '        if any(", running " in entry.get("label", "") for entry in panes):',
+        '        if False:'),
+    "the pane list points at a program only when one is shown": (
+        WIZARD, "tests.test_setup",
+        '        if any(", running " in entry.get("label", "") for entry in panes):',
+        '        if True:'),
+    "the pane list shows an example id": (
+        WIZARD, "tests.test_setup",
+        '        if example:', '        if False:'),
+    "setup's real start command runs the bridge here": (
+        WIZARD, "tests.test_setup",
+        '    starts_here = _starts_in_this_terminal(summary, born)\n',
+        "    starts_here = _starts_in_this_terminal(summary, born) and ' --start ' not in f' {command} '\n"),
+    "the bridge run here is the foreground command": (
+        WIZARD, "tests.test_setup",
+        '                start_here(_foreground(command))', '                start_here(command)'),
+    "a failed start here prints the command that runs the bridge": (
+        WIZARD, "tests.test_setup",
+        '                console.say(f"  {_foreground(command)}")',
+        '                console.say(f"  {command}")'),
+    "rex and herdr are not told to use cmux": (
+        WIZARD, "tests.test_setup",
+        '        elif (summary.get("notifier") or "").strip().lower() in ("rex", "herdr"):',
+        '        elif False:'),
+    "a blank token paste is asked again": (
+        WIZARD, "tests.test_setup",
+        '            if blanks >= _BLANK_TOKEN_TRIES:', '            if True:'),
+    "blank token pastes stop after three": (
+        WIZARD, "tests.test_setup",
+        '_BLANK_TOKEN_TRIES = 3', '_BLANK_TOKEN_TRIES = 4'),
+    "a blank token paste never writes a config": (
+        WIZARD, "tests.test_setup",
+        '                raise SetupError("no token arrived, so nothing was saved. Run setup again.")',
+        '                return ""'),
+    "the token check says it is running": (
+        WIZARD, "tests.test_setup",
+        '            console.say("  Checking the token with Telegram...")', '            pass'),
     "discovery flags setup's own rex pane": (
         DISCOVER, "tests.test_setup_discover",
         '                    entry["own"] = True', '                    entry["own"] = False'),

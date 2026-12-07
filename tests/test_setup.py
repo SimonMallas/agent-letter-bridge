@@ -16,6 +16,7 @@ import errno
 import json
 import os
 import pathlib
+import shlex
 import stat
 import sys
 import tempfile
@@ -117,6 +118,7 @@ class Base(unittest.TestCase):
         kw.setdefault("resident_command",
                       "/opt/alb/venv/bin/alb --config /opt/r/bridge.env --root /opt/r")
         console = ScriptedConsole(answers, list(secrets))
+        self.console = console  # readable after init raises
         result = wizard.init(self.root, console, **kw)
         return console, result
 
@@ -677,10 +679,12 @@ class InitCatchesWhatTheRuntimeWouldRefuse(Base):
                          (self.root / "bridge.env").read_text(encoding="utf-8"))
 
     def test_an_empty_token_is_named_before_the_operator_walks_away(self):
-        console, _ = self.run_init(answers=["print", ""], secrets=("",))
-        transcript = console.transcript.lower()
-        self.assertIn("no token", transcript)
-        self.assertIn("refuse to start", transcript)
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(answers=["print", ""], secrets=("",))
+        transcript = self.console.transcript.lower()
+        self.assertIn("nothing arrived", transcript)
+        self.assertIn("nothing was saved", transcript)
+        self.assertFalse((self.root / "bridge.env").exists())
 
 
 class TheResidentOffer(Base):
@@ -867,6 +871,45 @@ class TheRingAsksForItsSurface(Base):
                 self.assertNotIn("ALB_NOTIFIER", env)
                 self.assertNotEqual(result.get("ring"), "configured")
                 self.assertIn("this setup terminal", console.transcript)
+
+    def test_the_list_says_which_line_to_copy(self):
+        """Simon, 7 Dec, at the Rex list: which one, the bridge setup or
+        claude-code, and what part of the id? Copy the whole line; the
+        setup's own line is named; the agent's line says what it runs."""
+        own = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
+        agent = "block:01a24ca8-defd-7a39-928b-5f705cf30ddc"
+        console, _ = self.run_init(
+            answers=["print", ""],
+            panes=[{"id": agent, "label": "s shell, running claude-code", "notifier": "rex"},
+                   {"id": own, "label": "s bridge-setup (this terminal)", "notifier": "rex",
+                    "own": True}])
+        said = " ".join(console.transcript.split())
+        self.assertIn("Copy the line of the pane your agent is in", said)
+        self.assertIn("Only its first word, the id, is used.", said)
+        self.assertIn("Not the line marked (this terminal): that is this setup.", said)
+        self.assertIn("Your agent's line says what it runs", said)
+        self.assertIn("An id looks like block:1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d "
+                      "(yours will differ).", said)
+        self.assertNotIn("An id looks like " + agent, said)
+
+    def test_the_list_hints_only_at_what_it_shows(self):
+        """No pane marked as this one, no program named: no sentence about either."""
+        self.root = pathlib.Path(self.tmp.name) / "alb-plain"
+        console, _ = self.run_init(
+            answers=["print", ""],
+            panes=[{"id": "%1", "label": "main:0.0 zsh", "notifier": "tmux"}])
+        said = " ".join(console.transcript.split())
+        self.assertIn("Only its first word, the id, is used.", said)
+        self.assertNotIn("(this terminal): that is", said)
+        self.assertNotIn("says what it runs", said)
+        self.assertIn("An id looks like %3 (yours will differ).", said)
+
+    def test_an_untagged_list_shows_no_example(self):
+        self.root = pathlib.Path(self.tmp.name) / "alb-untagged"
+        console, _ = self.run_init(
+            answers=["print", ""],
+            panes=[{"id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "label": "agent"}])
+        self.assertNotIn("An id looks like", console.transcript)
 
     def test_a_line_whose_first_word_is_not_listed_is_refused(self):
         block = "block:01a24cb0-4624-7956-b5b2-536367ddad16"
@@ -1611,7 +1654,7 @@ class TheTerminalBecomesTheBridge(Base):
     question. A cmux pane from outside cmux still only prints.
     """
 
-    def _offer(self, summary, answers=(), cmux=False, starter=None):
+    def _offer(self, summary, answers=(), cmux=False, starter=None, command=None):
         from alb.setup import wizard
         started_here = []
         panes = []
@@ -1627,7 +1670,7 @@ class TheTerminalBecomesTheBridge(Base):
         wizard._offer_resident(
             console, self.root, summary,
             lambda: cmux, lambda root: False, start_pane,
-            command=f"/opt/alb/venv/bin/alb --config {self.root}/bridge.env --root {self.root}",
+            command=command or f"/opt/alb/venv/bin/alb --config {self.root}/bridge.env --root {self.root}",
             start_here=starter or start_here)
         return console, summary, started_here, panes
 
@@ -1658,6 +1701,81 @@ class TheTerminalBecomesTheBridge(Base):
             self.assertEqual(len(here), 1, notifier)
             self.assertEqual(panes, [], notifier)
             self.assertEqual(summary["resident"], "started", notifier)
+
+    def _real_command(self):
+        """The shape _resident_command builds: it always carries --start."""
+        return shlex.join(["/opt/alb/venv/bin/python3", "-I", "-m", "alb", "--start",
+                           "--config", f"{self.root}/bridge.env", "--root", str(self.root)])
+
+    def test_the_real_start_command_runs_the_bridge_here(self):
+        """Rex test, 7 Dec: setup's own command carries --start, and the old
+        guard refused to start here whenever it did, so this path never ran
+        from a real install. Outside cmux, --start only prints a command.
+        This terminal runs the bridge itself, the same command without --start."""
+        for notifier in ("tmux", "herdr", "rex"):
+            with self.subTest(notifier=notifier):
+                console, summary, here, panes = self._offer(
+                    {"created": [], "kept": [], "ring": "configured",
+                     "notifier": notifier, "delivers": True},
+                    command=self._real_command())
+                self.assertEqual(len(here), 1)
+                argv = shlex.split(here[0])
+                self.assertNotIn("--start", argv)
+                self.assertEqual(argv[:4], ["/opt/alb/venv/bin/python3", "-I", "-m", "alb"])
+                self.assertEqual(argv[4:], ["--config", f"{self.root}/bridge.env",
+                                            "--root", str(self.root)])
+                self.assertEqual(panes, [])
+                self.assertEqual(summary["resident"], "started")
+                self.assertIn("This terminal is now the bridge. Leave it open.",
+                              console.transcript)
+
+    def test_the_mailbox_folder_stays_on_the_command_run_here(self):
+        console, summary, here, _panes = self._offer(
+            {"created": [], "kept": [], "ring": "helper", "delivers": True,
+             "mail_root": "/tmp/My Box/alpha"},
+            command=self._real_command())
+        self.assertEqual(len(here), 1)
+        argv = shlex.split(here[0])
+        self.assertEqual(argv[0], "LETTERBOX_DIR=/tmp/My Box")
+        self.assertNotIn("--start", argv)
+        self.assertEqual(summary["resident"], "started")
+
+    def test_a_failed_start_here_prints_the_command_that_runs_the_bridge(self):
+        """Outside cmux, --start only prints another command. The fallback
+        is the command that runs the bridge."""
+        def boom(command):
+            raise OSError("missing")
+
+        console, summary, _here, _panes = self._offer(
+            {"created": [], "kept": [], "ring": "configured", "notifier": "rex",
+             "delivers": True},
+            starter=boom, command=self._real_command())
+        self.assertEqual(summary["resident"], "printed")
+        printed = console.transcript.split("Run this in a terminal you leave open:", 1)[1]
+        self.assertIn(f"--root {self.root}", printed)
+        self.assertNotIn("--start", printed)
+
+    def test_inside_cmux_the_pane_still_gets_the_start_command(self):
+        _console, summary, here, panes = self._offer(
+            {"created": [], "kept": [], "ring": "helper", "delivers": True},
+            answers=["y"], cmux=True, command=self._real_command())
+        self.assertEqual(here, [])
+        self.assertEqual(len(panes), 1)
+        self.assertIn("--start", shlex.split(panes[0][1]))
+
+    def test_rex_and_herdr_are_not_told_to_use_cmux(self):
+        """An empty allowlist prints the command. The advice must match the
+        notifier: cmux's born-inside rule says nothing about Rex or Herdr."""
+        for notifier, name in (("rex", "Rex"), ("herdr", "Herdr")):
+            with self.subTest(notifier=notifier):
+                console, summary, here, _panes = self._offer(
+                    {"created": [], "kept": [], "ring": "configured",
+                     "notifier": notifier, "delivers": False},
+                    command=self._real_command())
+                self.assertEqual(here, [])
+                self.assertEqual(summary["resident"], "printed")
+                self.assertNotIn("cmux", console.transcript.lower())
+                self.assertIn(f"Run that in a {name} pane you leave open", console.transcript)
 
     def test_an_empty_allowlist_does_not_start_outside_cmux(self):
         console, summary, here, _panes = self._offer(
@@ -2136,24 +2254,59 @@ class FirstRunSaysWhatHappened(Base):
         def checker(token):
             raise OSError("down " + token)
 
-        console, _ = self.run_init(
-            answers=["n", "print", ""],
-            token_check=checker)
-        env = (self.root / "bridge.env").read_text(encoding="utf-8")
-        self.assertNotIn(FAKE_TOKEN, env)
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(answers=["n", "print", ""], token_check=checker)
+        console = self.console
+        self.assertFalse((self.root / "bridge.env").exists())
         self.assertNotIn(FAKE_TOKEN, console.transcript)
         self.assertIn("The token was not saved.", console.transcript)
-        self.assertIn("no token entered", console.transcript)
+        self.assertIn("Nothing arrived.", console.transcript)
         self.assertIn("Not accepted.", console.transcript)
         self.assertNotIn("Refused.", console.transcript)
 
     def test_an_empty_paste_does_not_ask_the_platform(self):
         checks = []
-        console, _ = self.run_init(
-            answers=["print", ""], secrets=("",),
-            token_check=lambda token: checks.append(token))
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(answers=["print", ""], secrets=("",),
+                          token_check=lambda token: checks.append(token))
         self.assertEqual(checks, [])
-        self.assertIn("no token entered", console.transcript)
+        self.assertIn("Nothing arrived.", self.console.transcript)
+
+    def test_the_paste_step_says_press_enter_once_and_wait(self):
+        """Simon, 7 Dec: nothing showed, so he pressed Enter again. Say what
+        to do, and show that the check is running before its answer."""
+        console, _ = self.run_init(answers=["print", ""],
+                                   token_check=lambda token: None)
+        said = " ".join(console.transcript.split())
+        self.assertIn("Paste the token once and press Enter once.", said)
+        self.assertIn("wait for Accepted", said)
+        self.assertLess(said.index("Checking the token with Telegram"),
+                        said.index("Accepted. The platform accepted"))
+
+    def test_a_blank_paste_is_asked_again(self):
+        checks = []
+        console, result = self.run_init(
+            answers=["print", ""], secrets=("", FAKE_TOKEN),
+            token_check=lambda token: checks.append(token))
+        self.assertEqual(checks, [FAKE_TOKEN])
+        self.assertIn(f"ALB_TOKEN={FAKE_TOKEN}",
+                      (self.root / "bridge.env").read_text(encoding="utf-8"))
+        said = " ".join(console.transcript.split())
+        self.assertIn("Nothing arrived. Click inside this setup terminal", said)
+        self.assertNotIn(FAKE_TOKEN, console.transcript)
+
+    def test_blank_pastes_stop_setup_before_anything_is_saved(self):
+        """A config written with no token was a dead end: a rerun keeps an
+        existing bridge.env, so a good second paste was checked and never
+        saved. Now nothing is written, and the person is told what to do."""
+        with self.assertRaises(wizard.SetupError) as caught:
+            self.run_init(answers=["print", ""], secrets=("", "", ""))
+        self.assertFalse((self.root / "bridge.env").exists())
+        self.assertFalse((self.root / "allowlist.json").exists())
+        said = " ".join(self.console.transcript.split())
+        self.assertIn("Tell your agent the token did not go in, and to run setup again.", said)
+        self.assertIn("nothing was saved", str(caught.exception))
+        self.assertEqual(self.console.asked.count("  token (not echoed): "), 3)
 
     def test_a_paste_that_is_not_one_token_is_not_sent(self):
         checks = []
@@ -2542,20 +2695,16 @@ class FourCorrections(Base):
         def checker(token):
             raise Refused()
 
-        console, result = self.run_init(
-            ["alpha", "y", "print"],
-            secrets=(FAKE_TOKEN, ""),
-            letterbox_dir=self.listed_dir(),
-            supply_name=True,
-            token_check=checker)
-        env = (self.root / "bridge.env").read_text(encoding="utf-8")
-        self.assertNotIn(FAKE_TOKEN, env)
-        self.assertNotIn(FAKE_TOKEN, console.transcript)
-        self.assertIn("ALB_TOKEN=", env)
-        self.assertFalse(result["has_token"])
-        self.assertEqual(result["ring"], "helper")
-        self.assertNotEqual(result["resident"], "started")
-        self.assertNotEqual(_init_status(result), 0)
+        with self.assertRaises(wizard.SetupError):
+            self.run_init(
+                ["alpha", "y", "print"],
+                secrets=(FAKE_TOKEN, ""),
+                letterbox_dir=self.listed_dir(),
+                supply_name=True,
+                token_check=checker)
+        self.assertFalse((self.root / "bridge.env").exists())
+        self.assertNotIn(FAKE_TOKEN, self.console.transcript)
+        self.assertIn("Refused.", self.console.transcript)
 
     def test_a_running_bridge_is_not_told_to_run_one_cycle(self):
         def text_for(resident):

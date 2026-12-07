@@ -806,24 +806,35 @@ def _platform_accepts(console, token, checker):
         return "accepted"
 
 
+_BLANK_TOKEN_TRIES = 3
+
+
 def _prompt_telegram_token(console, checker):
-    """Ask until the platform accepts one token, or the operator leaves it blank.
+    """Ask until the platform accepts one token. Blank pastes stop setup.
 
     Echo stays off. The shape check is local. Accepted means the platform
     said so. A paste that is not one token is not sent.
+
+    A blank is asked again, with what to do. A config written with no token
+    was a dead end: a rerun keeps an existing bridge.env, so a good second
+    paste was checked and never saved (Rex test, 7 Dec). After the last
+    blank, setup stops before any file is written.
     """
+    blanks = 0
     while True:
         token = console.ask_secret("  token (not echoed): ").strip()
         if not token:
-            # Say it NOW, not at first run. The file is still written - the
-            # rest of the boilerplate is real either way - but the operator
-            # leaves knowing exactly what is missing rather than discovering
-            # it at 3am.
-            console.say("  no token entered. The file is written without one, and the")
-            console.say("  bridge will refuse to start until ALB_TOKEN is filled in.")
-            console.say("  Next: the chat question. A read cannot succeed without a token.")
-            return ""
+            blanks += 1
+            if blanks >= _BLANK_TOKEN_TRIES:
+                console.say("  Still nothing arrived, so setup stops here and")
+                console.say("  nothing was saved. Tell your agent the token did not")
+                console.say("  go in, and to run setup again.")
+                raise SetupError("no token arrived, so nothing was saved. Run setup again.")
+            console.say("  Nothing arrived. Click inside this setup terminal, paste")
+            console.say("  the token once and press Enter once.")
+            continue
         if _TELEGRAM_TOKEN.fullmatch(token):
+            console.say("  Checking the token with Telegram...")
             if _platform_accepts(console, token, checker) == "accepted":
                 console.say("  Next: choose whether I ask the platform for your chat,")
                 console.say("  or you look that up yourself.")
@@ -864,8 +875,8 @@ def _telegram_token(console, token_file, token_check):
         console.say("  Next: choose whether I ask the platform for your chat,")
         console.say("  or you look that up yourself.")
         return token
-    console.say("  Nothing will appear as you paste. Paste the token once,")
-    console.say("  then press enter.")
+    console.say("  Paste the token once and press Enter once. Nothing shows")
+    console.say("  as you paste. Then wait for Accepted: it takes a moment.")
     return _prompt_telegram_token(console, checker)
 
 
@@ -917,6 +928,12 @@ def _start_here(command):
     sys.stdout.flush()
     sys.stderr.flush()
     os.execvp(argv[0], argv)
+
+
+def _foreground(command):
+    """The start command without --start: the bridge itself, run here."""
+    import shlex
+    return shlex.join([part for part in shlex.split(command) if part != "--start"])
 
 
 def _start_pane(title, command):
@@ -1125,9 +1142,10 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
         return
 
     born = bool(cmux_born())
-    # The shared start command prints a safe foreground fallback outside cmux;
-    # do not tell the operator this terminal became a running bridge.
-    starts_here = _starts_in_this_terminal(summary, born) and ' --start ' not in f' {command} '
+    # Outside cmux, --start only prints the foreground command. This terminal
+    # runs that foreground command itself. Refusing whenever --start was in
+    # the command stopped this path for every real install (Rex test, 7 Dec).
+    starts_here = _starts_in_this_terminal(summary, born)
     # The command is for a person who has to run it. On the path that
     # replaces this process, printing it asks them to do a thing they must not.
     if not starts_here:
@@ -1174,11 +1192,11 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
             console.say("This terminal is now the bridge. Leave it open.")
             console.say("Closing it stops the bridge.")
             try:
-                start_here(command)
+                start_here(_foreground(command))
             except Exception as exc:  # noqa: BLE001 - degrade to the printed path, never half-start
                 console.say(f"  could not start it: {exc}")
                 console.say("  Run this in a terminal you leave open:")
-                console.say(f"  {command}")
+                console.say(f"  {_foreground(command)}")
                 summary["resident"] = "printed"
                 return
             summary["resident"] = "started"
@@ -1201,6 +1219,9 @@ def _offer_resident(console, root, summary, cmux_born, bridge_running,
             console.say("Run that in a tmux pane you leave open, or from your")
             console.say("service manager. tmux does not care which pane you")
             console.say("start it from, so a message still shows up either way.")
+        elif (summary.get("notifier") or "").strip().lower() in ("rex", "herdr"):
+            name = {"rex": "Rex", "herdr": "Herdr"}[summary["notifier"].strip().lower()]
+            console.say(f"Run that in a {name} pane you leave open.")
         else:
             # Real, and only here: cmux refuses a pane created from outside it.
             console.say("Run it from inside a cmux pane (cmux refuses processes")
@@ -1528,6 +1549,15 @@ def _persist_ring(console, env_path, env_path_existed, surface, notifier,
         summary["ring"] = "not configured"
 
 
+# Made-up ids in each listed kind's shape, so a person can see which part
+# of a line is the id. Never a real pane: setup does not pick one.
+_PANE_ID_EXAMPLES = {
+    "rex": "block:1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+    "cmux": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "tmux": "%3",
+}
+
+
 def _offer_ring(console, panes, summary):
     """List panes if we were given any; accept the id the operator pastes.
 
@@ -1547,9 +1577,19 @@ def _offer_ring(console, panes, summary):
             where = entry.get("notifier") or ""
             tag = f"[{where}] " if where else ""
             console.say(f"  {entry['id']}  {tag}{entry.get('label', '')}".rstrip())
-        console.say("I will not pick one. Paste the id of the pane your agent")
-        console.say("is in. A line in the wrong pane shows up in someone")
+        console.say("I will not pick one. Copy the line of the pane your agent")
+        console.say("is in and paste it here. Only its first word, the id, is")
+        console.say("used. A line in the wrong pane shows up in someone")
         console.say("else's work.")
+        if any(", running " in entry.get("label", "") for entry in panes):
+            console.say("Your agent's line says what it runs, such as")
+            console.say("running claude-code.")
+        if any(entry.get("own") for entry in panes):
+            console.say("Not the line marked (this terminal): that is this setup.")
+        example = next((_PANE_ID_EXAMPLES[entry["notifier"]] for entry in panes
+                        if entry.get("notifier") in _PANE_ID_EXAMPLES), "")
+        if example:
+            console.say(f"An id looks like {example} (yours will differ).")
         summary["panes_offered"] = True
         pasted = console.ask("  your pane id", "").split()
         if not pasted:

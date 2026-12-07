@@ -295,7 +295,7 @@ first screen, so the app cannot exist before init runs.
 
 You open this. The person does not open a terminal, and they do not write a file.
 
-Before the key, say only this: the terminal is waiting, they paste the key, and you will not read it. Do not add how a bot is made. Do not name a later question.
+Before the key, say only this: the terminal is waiting, they paste the key once and press Enter once, then wait for Accepted, and you will not read it. Do not add how a bot is made. Do not name a later question.
 
 If they do not already have a key, that one action is theirs: in Telegram, message @BotFather, send `/newbot`, and paste what it gives into that terminal. Say that action only then. Do not recite the paragraphs below. They are for you.
 
@@ -349,11 +349,16 @@ Do not type a path to the helper.
 
 No token file. No seat flag.
 
-The wizard is already waiting. It says nothing will appear as you paste, to
-paste once and press enter. A paste that is one token is one check of
+The wizard is already waiting. It tells the person to paste once and press
+Enter once, that nothing shows as they paste, and to wait for Accepted. It
+says when it is checking. A paste that is one token is one check of
 whether the platform accepts it. Accepted means the platform accepted it,
 with the character count, and the next step. A refusal is not saved. A
-failure to ask is not a refusal, and the details are not shown.
+failure to ask is not a refusal, and the details are not shown. A blank
+paste is asked again, with what to do. After three blanks the wizard stops
+before it writes any file, and tells the person to tell you the token did
+not go in. If they do, open the setup terminal again the same way: nothing
+was saved, so the next run starts clean.
 
 **Do not read that terminal.** Not before the paste, not during it, and not
 after. Do not confirm the prompt by looking. Reading it is how a key ends
@@ -394,7 +399,8 @@ secret half. Do not ask the person to come back and say the paste is done.
   no seat, so the wizard asks for the agent's name, and a blank answer keeps
   the bridge's own folder. Its pane list says what each Rex pane runs, and
   marks its own pane `(this terminal)` and refuses it, because the bridge
-  runs there. When this terminal already has both
+  runs there. It shows what an id looks like, and says the whole line can
+  be pasted. When this terminal already has both
   Letterbox variables, the program after `--` is the env line above instead.
   Do not add Rex flags this page does not show.
 - **tmux, Zellij, Herdr.** Open a new pane in the same window and run the
@@ -736,7 +742,7 @@ already has. These three are not.
 
 What you say to the person at hand-over is only the next thing they do.
 
-Before the key, say that the terminal is waiting, that they paste the key, and that you will not read it. Once the name has been accepted, do not say the wizard may ask for a pane. That question is only for a bridge that keeps its own folder.
+Before the key, say that the terminal is waiting, that they paste the key once and press Enter once and wait for Accepted, and that you will not read it. Once the name has been accepted, do not say the wizard may ask for a pane. That question is only for a bridge that keeps its own folder.
 
 Do not recite this page. Seat and join stay here so you can follow the steps. They are not words for the person. Do not name other agents. Run the checks yourself. If one fails and the person has to act, say that action. An unrun check is not a passed one, and you do not call the install finished while one has not been run.
 
