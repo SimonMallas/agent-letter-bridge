@@ -153,10 +153,11 @@ The letter's text is the caption, and may be empty. Its header says what came:
 Read the bytes from `<root>/state/media/<letter-id>/<media_asset_id>/content`.
 They are normally in place before you are rung. If the bridge could not save
 them, on a full disk say, it stops without marking the message received, as it
-does when it cannot write a letter, and tries again when it restarts. That can
-fail too, if the disk is still full or the file can no longer be fetched. If
-the file is not there, ask the person to send it again. `alb --check` tells
-you when the bridge has stopped.
+does when it cannot write a letter, and tries again when it restarts. No
+second ring comes when the file is saved then, so if it is not there, look
+again later. That retry can fail too, if the disk is still full or the saved
+copy was lost. If the file is still not there, ask the person to send it
+again. `alb --check` tells you when the bridge has stopped.
 
 On Telegram, a PDF, or a JPEG, PNG or WEBP image sent as a file, is carried up
 to 20 MB. Anything else arrives as a line in the letter instead: `[document

@@ -200,28 +200,17 @@ def _inbound_text_and_media(platform, state, item):
     return body, extra
 
 
-def _place_on_retry(state, update_id, letter_id, advertised, meta, fresh):
-    """Put a redelivered letter's photo or file in place, by what is on disk.
+def _place_on_retry(state, update_id, letter_id, advertised):
+    """Put a redelivered letter's photo or file in place: the copy the letter
+    names, whether still staged or already moved. An OSError leaves before
+    anything is discarded, so the next retry still has every copy.
 
-    The copy the letter names is placed, staged or already moved. If it is
-    gone, but this redelivery downloaded the file again with the type and
-    size the letter gives, that fresh copy is placed under the letter's id.
-    An OSError leaves before the staging is discarded, so the next retry
-    still has every copy. Returns False only when neither copy exists: then
-    no retry can bring the file back, and holding the update would stop
+    Returns False when that copy is missing or damaged. A fresh download is
+    never put in its place: the letter records nothing that proves it is the
+    same file. Then no retry can place it, and holding the update would stop
     every message behind it.
     """
     try:
-        media_store.promote(state, update_id, letter_id, advertised)
-        return True
-    except media_store.MediaError:
-        pass
-    fresh_id = fresh.get("media_asset_id")
-    if not fresh_id or any(fresh.get(key) != meta.get(key)
-                           for key in ("media_kind", "media_type", "media_bytes")):
-        return False
-    try:
-        media_store.adopt_staged(state, update_id, fresh_id, advertised, letter_id)
         media_store.promote(state, update_id, letter_id, advertised)
     except media_store.MediaError:
         return False
@@ -400,10 +389,14 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
                     advertised = (stored.meta.get("media_asset_id")
                                   if stored is not None else "")
                     if advertised and not _place_on_retry(
-                            state, item["update_id"], found.stem, advertised,
-                            stored.meta, extra_media):
+                            state, item["update_id"], found.stem, advertised):
+                        # Counted for the operator, and every staged copy is
+                        # kept: the original, damaged or not, and this
+                        # redelivery's fresh download, so nothing that could
+                        # still be the file is deleted.
                         result.media_lost += 1
-                    media_store.discard_staging(state, item["update_id"])
+                    else:
+                        media_store.discard_staging(state, item["update_id"])
         else:
             result.denied += 1
 

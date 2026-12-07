@@ -1091,29 +1091,69 @@ class SavingFailsLocally(unittest.TestCase):
         shutil.rmtree(self.state / "media" / "staging" / "1" / advertised)
         return path.stem, advertised
 
-    def test_a_fresh_download_replaces_a_lost_staged_copy(self):
-        """Codex, 7 Dec: the redelivery downloads the file again, then the
-        lost original made promotion fail, and the discard threw the fresh
-        copy away too. The fresh copy is put in place under the id the
-        letter gives, since its type and size are the letter's."""
+    def _staged_files(self):
+        return sorted((self.state / "media" / "staging").rglob("content"))
+
+    def test_a_lost_staged_copy_is_counted_and_the_fresh_copy_kept(self):
+        """Codex, 7 Dec: the retry downloads the file again, the lost original
+        made promotion fail, and the clean-up deleted the fresh copy too.
+        Putting a fresh copy in the letter's place would need proof it is the
+        same file, which the letter does not record. So nothing is put in its
+        place, the letter is counted as naming a missing file, and every
+        staged copy is kept."""
         platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
         letter_id, advertised = self._fail_first_then_lose_the_staged_copy(platform)
         result = self._run(platform)
         self.assertEqual(result.duplicate, 1)
-        self.assertEqual(result.media_lost, 0)
-        self.assertEqual(platform.staged, 1)
-        self.assertEqual(media_store.load_content(self.state, letter_id, advertised),
-                         PDF_SMALL)
-        self.assertFalse((self.state / "media" / "staging" / "1").exists())
-
-    def test_a_fresh_download_that_differs_is_not_put_in_its_place(self):
-        platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
-        letter_id, advertised = self._fail_first_then_lose_the_staged_copy(platform)
-        platform.data = PDF_SMALL + b"% a different file\n"
-        result = self._run(platform)
         self.assertEqual(result.media_lost, 1)
         self.assertEqual(platform.staged, 1)
         self.assertFalse((self.state / "media" / letter_id / advertised).exists())
+        (kept,) = self._staged_files()
+        self.assertEqual(kept.read_bytes(), PDF_SMALL)
+
+    def test_a_different_file_of_the_same_size_is_never_put_in_its_place(self):
+        platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
+        letter_id, advertised = self._fail_first_then_lose_the_staged_copy(platform)
+        changed = PDF_SMALL.replace(b"1 0 obj", b"2 0 obj")
+        self.assertEqual(len(changed), len(PDF_SMALL))
+        platform.data = changed
+        result = self._run(platform)
+        self.assertEqual(result.media_lost, 1)
+        with self.assertRaises(media_store.MediaError):
+            media_store.load_content(self.state, letter_id, advertised)
+
+    def test_a_damaged_staged_copy_and_the_fresh_one_are_both_kept(self):
+        platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
+        with self._promote_fails(1, OSError(errno.EIO, "rename failed")):
+            with self.assertRaises(OSError):
+                self._run(platform)
+        (path,) = list(self.inbox.glob("*.md"))
+        advertised = letters.resolve(self.inbox, path.stem).meta["media_asset_id"]
+        damaged = self.state / "media" / "staging" / "1" / advertised / "content"
+        damaged.write_bytes(b"")
+        result = self._run(platform)
+        self.assertEqual(result.media_lost, 1)
+        self.assertEqual(platform.staged, 1)
+        self.assertTrue(damaged.exists())
+        self.assertEqual([p.read_bytes() for p in self._staged_files()
+                          if p != damaged], [PDF_SMALL])
+
+    def test_a_damaged_placed_copy_is_counted_and_left_alone(self):
+        platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
+        with self._promote_fails(1, OSError(errno.EIO, "fsync failed")):
+            with self.assertRaises(OSError):
+                self._run(platform)
+        (path,) = list(self.inbox.glob("*.md"))
+        advertised = letters.resolve(self.inbox, path.stem).meta["media_asset_id"]
+        staged = self.state / "media" / "staging" / "1" / advertised
+        placed = self.state / "media" / path.stem / advertised
+        placed.parent.mkdir(parents=True)
+        os.rename(staged, placed)
+        (placed / "content").write_bytes(b"")
+        result = self._run(platform)
+        self.assertEqual(result.media_lost, 1)
+        self.assertTrue((placed / "content").exists())
+        self.assertEqual([p.read_bytes() for p in self._staged_files()], [PDF_SMALL])
 
     def test_nothing_left_to_place_is_consumed_and_counted(self):
         """No staged copy and no fresh download: no retry can bring the file
@@ -1145,42 +1185,3 @@ class SavingFailsLocally(unittest.TestCase):
         self.assertEqual(media_store.load_content(
             self.state, path.stem, letter.meta["media_asset_id"]), PDF_SMALL)
 
-
-class AdoptStaged(unittest.TestCase):
-    """A fresh copy takes a lost copy's id only when nothing holds that id."""
-
-    LETTER = "2026-12-07T220000-alice-info-x-0123abcd"
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.state = pathlib.Path(self.tmp.name) / "state"
-        self.state.mkdir()
-        self.fresh = media_store.stage_inbound(self.state, 1, PDF_SMALL, document_name="")
-        self.other = media_store.stage_inbound(self.state, 1, PDF_SMALL, document_name="")
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_the_fresh_copy_takes_a_free_id(self):
-        free = "f" * 32
-        media_store.adopt_staged(self.state, 1, self.fresh["asset_id"], free, self.LETTER)
-        staging = self.state / "media" / "staging" / "1"
-        self.assertTrue((staging / free / "content").is_file())
-        self.assertFalse((staging / self.fresh["asset_id"]).exists())
-
-    def test_a_staged_copy_with_that_id_is_never_replaced(self):
-        with self.assertRaises(media_store.MediaError):
-            media_store.adopt_staged(self.state, 1, self.fresh["asset_id"],
-                                     self.other["asset_id"], self.LETTER)
-        staging = self.state / "media" / "staging" / "1"
-        self.assertTrue((staging / self.fresh["asset_id"] / "content").is_file())
-        self.assertTrue((staging / self.other["asset_id"] / "content").is_file())
-
-    def test_a_placed_copy_with_that_id_is_never_replaced(self):
-        taken = "e" * 32
-        placed = self.state / "media" / self.LETTER / taken
-        placed.mkdir(parents=True)
-        with self.assertRaises(media_store.MediaError):
-            media_store.adopt_staged(self.state, 1, self.fresh["asset_id"], taken, self.LETTER)
-        self.assertTrue((self.state / "media" / "staging" / "1" / self.fresh["asset_id"]
-                         / "content").is_file())

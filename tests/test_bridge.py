@@ -391,9 +391,11 @@ class OneCycle(unittest.TestCase):
             self.root / "state", path.stem, letter.meta["media_asset_id"])[:5], b"%PDF-")
         self.assertIs(media_store.promote, real)
 
-    def test_a_lost_staged_copy_is_replaced_and_then_confirmed(self):
-        """The retry that finds the original staged copy gone puts the fresh
-        download in place, confirms, and does not ring again."""
+    def test_a_lost_staged_copy_is_confirmed_counted_and_kept(self):
+        """The retry that finds the letter's staged copy gone cannot prove a
+        fresh download is the same file, so it places nothing: it confirms,
+        counts the letter as naming a missing file, keeps the fresh copy and
+        does not ring again."""
         import errno
         import shutil
         from alb.letter import store as letters
@@ -414,11 +416,11 @@ class OneCycle(unittest.TestCase):
         (path,) = list((self.root / "inbox").glob("*.md"))
         advertised = letters.resolve(path.parent, path.stem).meta["media_asset_id"]
         shutil.rmtree(self.root / "state" / "media" / "staging" / "1" / advertised)
-        self._cycle(platform, transport)
+        cycle = self._cycle(platform, transport)
+        self.assertEqual(cycle.media_lost, 1)
         self.assertEqual(platform.confirmed, 1)
         self.assertEqual(len(transport.rung), 1)
-        self.assertEqual(media_store.load_content(
-            self.root / "state", path.stem, advertised)[:5], b"%PDF-")
+        self.assertEqual(len(list((self.root / "state" / "media" / "staging").rglob("content"))), 1)
 
     def test_a_quiet_cycle_still_confirms_and_heartbeats(self):
         platform = FakePlatform([])
