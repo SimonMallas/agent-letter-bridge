@@ -100,7 +100,7 @@ Before its first question, setup refuses a `bridge.env` or `allowlist.json`
 that it finds is a link or anything but a plain file. When it creates either
 file, it creates a new file only, without following a link at that name. Both
 hold only at those moments. A link that replaces one of these files later in
-the run is not refused, and keys setup adds to an existing `bridge.env` are
+the run is not necessarily refused, and keys setup adds to an existing `bridge.env` are
 appended through whatever is at that name. Setup does not pin the root folder
 or the folders above it: if one of them is renamed or replaced while setup
 runs, a new `bridge.env`, token included, can be created in another folder.

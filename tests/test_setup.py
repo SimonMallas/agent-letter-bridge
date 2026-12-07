@@ -2820,7 +2820,7 @@ class FourCorrections(Base):
                 "**Setup trusts the path to its root while it runs, and does not pin it.**",
                 "Before its first question, setup refuses",
                 "Both hold only at those moments.",
-                "A link that replaces one of these files later in the run is not refused",
+                "A link that replaces one of these files later in the run is not necessarily refused",
                 "Setup does not pin the root folder or the folders above it",
                 "a new `bridge.env`, token included, can be created in another folder.",
                 "or to the folder holding one of the folders above it",
