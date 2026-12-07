@@ -152,6 +152,10 @@ def _media_kind(message):
         return "voice"
     if message.get("sticker"):
         return "sticker"
+    # Before document: an animation arrives with a document beside it, and
+    # is not carried, so it must not be downloaded as one.
+    if message.get("animation"):
+        return "animation"
     if message.get("document"):
         return "document"
     return ""

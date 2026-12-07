@@ -34,13 +34,21 @@ def detect(data):
         raise MediaError("empty image")
     if len(data) > MAX_BYTES:
         raise MediaError("image too large")
+    media_type = _image_type(data)
+    if media_type is None:
+        raise MediaError("unsupported image type")
+    return media_type
+
+
+def _image_type(data):
+    """The image type the first bytes say, with no size limit, or None."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return PNG
     if data[:3] == b"\xff\xd8\xff":
         return JPEG
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return WEBP
-    raise MediaError("unsupported image type")
+    return None
 
 
 def dimensions(data, media_type):
@@ -91,10 +99,12 @@ def detect_document(data):
         raise DocumentTooLarge("document too large")
     if data.startswith(b"%PDF-"):
         return PDF
-    try:
-        return detect(data)
-    except MediaError:
-        raise MediaError("unsupported document type") from None
+    # Not detect(): its 10 MB photo limit would refuse an image file the
+    # document limit allows, as the wrong type.
+    media_type = _image_type(data)
+    if media_type is None:
+        raise MediaError("unsupported document type")
+    return media_type
 
 
 _EXTENSIONS = {PDF: (".pdf",), JPEG: (".jpg", ".jpeg"), PNG: (".png",), WEBP: (".webp",)}

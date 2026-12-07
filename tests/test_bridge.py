@@ -358,6 +358,39 @@ class OneCycle(unittest.TestCase):
             self._cycle(platform, transport)
         self.assertEqual(len(transport.rung), 1)
 
+    def test_a_file_that_could_not_be_placed_is_not_confirmed(self):
+        """Codex, 7 Dec: a failed promotion was swallowed, the update was
+        confirmed, and the letter pointed at a file that was never placed.
+        Now the cycle fails like a failed letter write: what landed rings,
+        nothing is confirmed, and the next cycle places the file."""
+        import errno
+        from alb.media import store as media_store
+
+        class Docs(FakePlatform):
+            def download_document(self, file_id):
+                return b"%PDF-1.7\n%%EOF\n"
+
+        platform = Docs([{"update_id": 1, "chat_id": "111", "text": "",
+                          "caption": "the quote", "media_kind": "document",
+                          "document_file_id": "d", "document_name": "q.pdf"}])
+        transport = FakeTransport()
+        real = media_store.promote
+        with mock.patch.object(media_store, "promote",
+                               side_effect=OSError(errno.ENOSPC, "disk full")):
+            with self.assertRaises(OSError):
+                self._cycle(platform, transport)
+        self.assertIsNone(platform.confirmed)
+        self.assertEqual(len(transport.rung), 1, "the landed letter never rang")
+        self._cycle(platform, transport)
+        self.assertEqual(platform.confirmed, 1)
+        self.assertEqual(len(transport.rung), 1, "the retry rang a second time")
+        (path,) = list((self.root / "inbox").glob("*.md"))
+        from alb.letter import store as letters
+        letter = letters.resolve(path.parent, path.stem)
+        self.assertEqual(media_store.load_content(
+            self.root / "state", path.stem, letter.meta["media_asset_id"])[:5], b"%PDF-")
+        self.assertIs(media_store.promote, real)
+
     def test_a_quiet_cycle_still_confirms_and_heartbeats(self):
         platform = FakePlatform([])
         self._cycle(platform, FakeTransport())

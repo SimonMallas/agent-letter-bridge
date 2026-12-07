@@ -167,11 +167,18 @@ def _inbound_text_and_media(platform, state, item):
     if kind == "photo" and file_id and callable(downloader):
         try:
             data = downloader(file_id)
-            asset = media_store.stage_inbound(state, item["update_id"], data)
         except Exception as exc:  # noqa: BLE001
             from alb.adapters.errors import TransientFailure
             if isinstance(exc, TransientFailure):
                 raise
+            extra["media_status"] = "fetch-failed"
+            extra["media_kind"] = "image"
+            return _join_marker(body, "[photo unavailable]"), extra
+        # A local write failure, such as a full disk, is not caught: like a
+        # letter that cannot be written, the update must not be acked.
+        try:
+            asset = media_store.stage_inbound(state, item["update_id"], data)
+        except media_inspect.MediaError:
             extra["media_status"] = "fetch-failed"
             extra["media_kind"] = "image"
             return _join_marker(body, "[photo unavailable]"), extra
@@ -185,7 +192,7 @@ def _inbound_text_and_media(platform, state, item):
     doc_id = item.get("document_file_id") or ""
     if kind == "document" and doc_id and callable(fetch_document):
         return _inbound_document(fetch_document, state, item, body, doc_id)
-    if kind in ("photo", "voice", "sticker", "document"):
+    if kind in ("photo", "voice", "sticker", "animation", "document"):
         return _join_marker(body, f"[{kind} received; content not carried]"), extra
     return body, extra
 
@@ -208,8 +215,6 @@ def _inbound_document(fetch_document, state, item, body, doc_id):
         return _join_marker(body, _OVER_LIMIT), {}
     try:
         data = fetch_document(doc_id)
-        asset = media_store.stage_inbound(state, item["update_id"], data,
-                                          document_name=item.get("document_name") or "")
     except TransientFailure:
         raise
     except media_inspect.DocumentTooLarge:
@@ -219,6 +224,15 @@ def _inbound_document(fetch_document, state, item, body, doc_id):
     except Exception:  # noqa: BLE001 - a failed fetch still lands the letter
         return (_join_marker(body, "[document unavailable]"),
                 {"media_status": "fetch-failed", "media_kind": "document"})
+    # A local write failure, such as a full disk, is not caught: like a
+    # letter that cannot be written, the update must not be acked.
+    try:
+        asset = media_store.stage_inbound(state, item["update_id"], data,
+                                          document_name=item.get("document_name") or "")
+    except media_inspect.DocumentTooLarge:
+        return _join_marker(body, _OVER_LIMIT), {}
+    except media_inspect.MediaError:
+        return _join_marker(body, _NOT_CARRIED_TYPE), {}
     return body, {
         "media_asset_id": asset["asset_id"],
         "media_kind": "document",
@@ -326,11 +340,14 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
                 result.append(letter_id)
                 result.published += 1
                 if extra.get("media_asset_id"):
+                    # An OSError is not caught: the letter names a file that
+                    # is not in place, so the update must not be acked. It
+                    # comes again, and the retry below places the file.
                     try:
                         media_store.promote(state, item["update_id"], letter_id,
                                             extra["media_asset_id"])
-                    except (media_store.MediaError, OSError):
-                        pass
+                    except media_store.MediaError:
+                        pass  # nothing staged to place; a retry cannot help
                 if message_id:
                     msgindex.record(state, name, chat_id, message_id,
                                     letter_id)
@@ -355,10 +372,15 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
                     advertised = (stored.meta.get("media_asset_id")
                                   if stored is not None else "")
                     if advertised:
+                        # An OSError leaves before the staging is discarded:
+                        # the staged copy may be the only one, and the next
+                        # retry needs it. Only "nothing left to place" is
+                        # final; holding the update for that would stop
+                        # every message behind it, for nothing.
                         try:
                             media_store.promote(state, item["update_id"],
                                                 found.stem, advertised)
-                        except (media_store.MediaError, OSError):
+                        except media_store.MediaError:
                             pass
                     media_store.discard_staging(state, item["update_id"])
         else:

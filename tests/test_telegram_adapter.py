@@ -203,6 +203,18 @@ class Documents(unittest.TestCase):
         self.assertEqual(got["document_name"], "Quote.pdf")
         self.assertEqual(got["caption"], "quote")
 
+    def test_an_animation_is_not_read_as_a_document(self):
+        """Telegram sends a GIF as an animation with a document beside it.
+        Neither is carried, so it is named for what it is and never
+        downloaded, without trusting a name or a sender's type."""
+        with mock.patch.object(api, "_request", return_value={"ok": True, "result": [
+            {"update_id": 7, "message": {"chat": {"id": 111},
+                                         "animation": {"file_id": "CgAC"},
+                                         "document": {"file_id": "CgAC",
+                                                      "file_name": "a.gif.mp4"}}}]}):
+            got = self.client.fetch(offset=None)[0]
+        self.assertEqual(got["media_kind"], "animation")
+
     def test_odd_document_fields_are_read_as_empty(self):
         with mock.patch.object(api, "_request", return_value={"ok": True, "result": [
             {"update_id": 7, "message": {"chat": {"id": 111},

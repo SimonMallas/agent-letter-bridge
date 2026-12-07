@@ -1464,14 +1464,9 @@ EXTRA = {
         '                pass'),
     "dedup recovers the stored letter asset": (
         POLLER, "tests.test_media",
-        "                    if advertised:\n"
-        "                        try:\n"
         "                            media_store.promote(state, item[\"update_id\"],\n"
         "                                                found.stem, advertised)",
-        "                    if False:\n"
-        "                        try:\n"
-        "                            media_store.promote(state, item[\"update_id\"],\n"
-        "                                                found.stem, advertised)"),
+        "                            pass"),
     "msgindex writers take an exclusive flock": (
         MSGINDEX, "tests.test_msgindex",
         "        fcntl.flock(fd, fcntl.LOCK_EX)",
@@ -1796,8 +1791,53 @@ EXTRA = {
     # --- Documents through the bridge (Telegram) -------------------------
     "a document's type comes from its bytes": (
         INSPECT, "tests.test_media",
-        '        raise MediaError("unsupported document type") from None\n',
+        '        raise MediaError("unsupported document type")\n',
         "        return PDF\n"),
+    "an image file is not held to the photo cap": (
+        INSPECT, "tests.test_media",
+        "    # document limit allows, as the wrong type.\n"
+        "    media_type = _image_type(data)\n",
+        "    # document limit allows, as the wrong type.\n"
+        "    media_type = _image_type(data) if len(data) <= MAX_BYTES else None\n"),
+    "a document that cannot be saved is not acked": (
+        POLL, "tests.test_media",
+        "        return _join_marker(body, _NOT_CARRIED_TYPE), {}\n    return body, {",
+        "        return _join_marker(body, _NOT_CARRIED_TYPE), {}\n"
+        "    except OSError:\n"
+        '        return _join_marker(body, "[document unavailable]"), {}\n'
+        "    return body, {"),
+    "a photo that cannot be saved is not acked": (
+        POLL, "tests.test_media",
+        "        except media_inspect.MediaError:\n"
+        '            extra["media_status"] = "fetch-failed"\n',
+        "        except (media_inspect.MediaError, OSError):\n"
+        '            extra["media_status"] = "fetch-failed"\n'),
+    "a file not placed is not acked": (
+        POLL, "tests.test_bridge",
+        "                    except media_store.MediaError:\n"
+        "                        pass  # nothing staged to place; a retry cannot help\n",
+        "                    except (media_store.MediaError, OSError):\n"
+        "                        pass\n"),
+    "a failed retry keeps the staged copy": (
+        POLL, "tests.test_media",
+        "                        except media_store.MediaError:\n"
+        "                            pass\n"
+        "                    media_store.discard_staging(",
+        "                        except (media_store.MediaError, OSError):\n"
+        "                            pass\n"
+        "                    media_store.discard_staging("),
+    "nothing left to place is consumed": (
+        POLL, "tests.test_media",
+        "                        except media_store.MediaError:\n"
+        "                            pass\n"
+        "                    media_store.discard_staging(",
+        "                        except KeyError:\n"
+        "                            pass\n"
+        "                    media_store.discard_staging("),
+    "an animation is not downloaded as a document": (
+        TG, "tests.test_telegram_adapter",
+        '    if message.get("animation"):\n        return "animation"\n',
+        ""),
     "a PDF is known by its first bytes only": (
         INSPECT, "tests.test_media",
         '    if data.startswith(b"%PDF-"):\n',
