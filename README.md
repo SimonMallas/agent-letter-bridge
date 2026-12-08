@@ -323,7 +323,7 @@ how mail crosses in from outside.
 
 ## Status
 
-**v0.7.5.** Inbound delivery, ringing and bounded replies have been exercised
+**v0.7.6.** Inbound delivery, ringing and bounded replies have been exercised
 live against real bots on macOS and Linux, cmux, tmux and Herdr. Version 0.7.0 ran
 for a week across a seven-seat agent team before release, auto-filing every
 phone reply. `--status` reports the unfiled count and the oldest letter's age.
