@@ -89,6 +89,13 @@ def _write_private(path, text):
         handle.write(text)
 
 
+def _shown(line):
+    """A list line as it may reach the terminal. Pane labels and chat titles
+    are written by whoever named them, so any character that is not plainly
+    printable, such as an escape sequence, is shown as "?"."""
+    return "".join(c if c.isprintable() else "?" for c in line)
+
+
 def _not_a_plain_file(path):
     """True when something other than a regular file is at path: a link,
     dangling or not, a folder, or a device. Nothing there is not this."""
@@ -1416,7 +1423,7 @@ def _chat_ids(console, token, reader, ask_again=None):
         console.say("  Next: pick which chat is you.")
         console.say()
         for index, entry in enumerate(found, start=1):
-            console.say(f"  {index}) {entry['chat_id']}  {entry.get('label', '')}".rstrip())
+            console.say(_shown(f"  {index}) {entry['chat_id']}  {entry.get('label', '')}".rstrip()))
         console.say()
         picked = console.ask("  which one is you (number, or blank for none)", "").strip()
 
@@ -1626,7 +1633,7 @@ def _offer_ring(console, panes, summary):
         for entry in panes:
             where = entry.get("notifier") or ""
             tag = f"[{where}] " if where else ""
-            console.say(f"  {entry['id']}  {tag}{entry.get('label', '')}".rstrip())
+            console.say(_shown(f"  {entry['id']}  {tag}{entry.get('label', '')}".rstrip()))
         console.say()
         console.say("Paste the id of the pane your agent is in. The id is the")
         console.say("first word of its line. Pasting the whole line works too.")

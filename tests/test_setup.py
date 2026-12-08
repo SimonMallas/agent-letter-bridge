@@ -872,6 +872,23 @@ class TheRingAsksForItsSurface(Base):
                 self.assertNotEqual(result.get("ring"), "configured")
                 self.assertIn("this setup terminal", console.transcript)
 
+    def test_names_from_outside_reach_the_screen_without_control_characters(self):
+        """Review, 8 Dec: a pane's label and a chat's title are written by
+        whoever named them, and were printed as they came, so an escape
+        sequence in one was sent to the terminal."""
+        agent = "block:01a24ca8-defd-7a39-928b-5f705cf30ddc"
+        console, _ = self.run_init(
+            answers=["read", "", "1", ""],
+            chat_id_reader=lambda token: [{"chat_id": "111",
+                                           "label": "you\x1b]0;owned\x07‮"}],
+            panes=[{"id": agent, "label": "s \x1b[2Jshell\r\x9b", "notifier": "rex"}])
+        shown = [line for line in console.said if "111" in line or agent in line]
+        self.assertEqual(len(shown), 2)
+        for line in shown:
+            self.assertTrue(line.isprintable(), repr(line))
+        self.assertIn("you", shown[0])
+        self.assertIn("shell", shown[1])
+
     def test_the_list_says_which_line_to_copy(self):
         """Simon, 7 Dec, at the Rex list: which one, the bridge setup or
         claude-code, and what part of the id? Copy the whole line; the

@@ -1069,6 +1069,24 @@ class SavingFailsLocally(unittest.TestCase):
                 self.assertEqual(media_store.load_content(
                     self.state, paths[0].stem, letter.meta["media_asset_id"]), PDF_SMALL)
 
+    def test_a_reply_to_a_file_whose_first_placing_failed_still_threads(self):
+        """Review, 8 Dec: a failed promotion left before the message was
+        indexed and the thread stamped, and the retry only placed the file,
+        so a phone reply to that message started a new thread."""
+        platform = DocPlatform([dict(doc_update(1, "111"), message_id=701)],
+                               data=PDF_SMALL)
+        with self._promote_fails(1, OSError(errno.EIO, "rename failed")):
+            with self.assertRaises(OSError):
+                self._run(platform)
+            self._run(platform)
+        (path,) = list(self.inbox.glob("*.md"))
+        platform.updates.append({"update_id": 2, "chat_id": "111",
+                                 "text": "about that file", "message_id": 702,
+                                 "reply_to_message_id": 701})
+        (reply_id,) = self._run(platform)
+        self.assertEqual(letters.resolve(self.inbox, reply_id).meta.get("re"),
+                         path.stem)
+
     def test_a_retry_that_fails_again_keeps_the_staged_file(self):
         platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
         error = OSError(errno.ENOSPC, "No space left on device")

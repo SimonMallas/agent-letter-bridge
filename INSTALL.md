@@ -277,6 +277,8 @@ those files say now, which is not proof of what a running process loaded.
 | `ALB_TOKEN` | your bot token | **required** |
 | `ALB_SURFACE` | the pane to ring on | **standalone only.** Required there for a ring, and init will not start a poller without one. Integrated mode never reads it — see the per-mode table in Step 6 |
 | `ALB_NOTIFIER` | `cmux`, `tmux`, `herdr` or `rex` | `cmux` |
+| `ALB_REX_SERVER` | **[rex]** the Rex server to ring on: a host label or address, as `rex -S` takes it | the default server |
+| `ALB_HERDR_SOCKET` | **[herdr]** the Herdr server, when more than one session runs: the `socket` column of `herdr session list` | resolved from the bridge's own environment |
 | `ALB_TO` | who the letter is addressed to | `agent` |
 | `ALB_FROM` | who the letter is from | `telegram-bridge` |
 | `ALB_MAIL_ROOT` | **[integrated]** the inbox to deliver into | none |

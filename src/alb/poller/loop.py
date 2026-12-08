@@ -359,12 +359,6 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
             if letter_id is not None:
                 result.append(letter_id)
                 result.published += 1
-                if extra.get("media_asset_id"):
-                    # Not caught: the letter names a file that is not in place,
-                    # so the update must not be acked. It comes again, and the
-                    # retry below decides by what is on disk.
-                    media_store.promote(state, item["update_id"], letter_id,
-                                        extra["media_asset_id"])
                 if message_id:
                     msgindex.record(state, name, chat_id, message_id,
                                     letter_id)
@@ -373,6 +367,14 @@ def poll_once(platform, inbox, ledger, allowlist_path, health_path=None,
                 # text and old threads.json state is deliberately untouched.
                 _stamp_thread(inbox, letter_id,
                               extra["thread"] if reply_target else letter_id)
+                if extra.get("media_asset_id"):
+                    # Not caught: the letter names a file that is not in place,
+                    # so the update must not be acked. It comes again, and the
+                    # retry below decides by what is on disk. Placed last: the
+                    # retry only places the file, so the index and the thread
+                    # must already be written when this fails.
+                    media_store.promote(state, item["update_id"], letter_id,
+                                        extra["media_asset_id"])
             else:
                 # Already published, and dedup said so. Counted apart from a
                 # deny: both publish nothing, but only one of them is the

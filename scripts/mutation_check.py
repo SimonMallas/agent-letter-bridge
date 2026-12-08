@@ -536,9 +536,9 @@ EXTRA = {
         '        if example:', '        if False:'),
     "what to paste stands apart from the pane list": (
         WIZARD, "tests.test_setup",
-        "            console.say(f\"  {entry['id']}  {tag}{entry.get('label', '')}\".rstrip())\n"
+        "            console.say(_shown(f\"  {entry['id']}  {tag}{entry.get('label', '')}\".rstrip()))\n"
         "        console.say()\n",
-        "            console.say(f\"  {entry['id']}  {tag}{entry.get('label', '')}\".rstrip())\n"),
+        "            console.say(_shown(f\"  {entry['id']}  {tag}{entry.get('label', '')}\".rstrip()))\n"),
     "setup's real start command runs the bridge here": (
         WIZARD, "tests.test_setup",
         '    starts_here = _starts_in_this_terminal(summary, born)\n',
@@ -1917,6 +1917,19 @@ EXTRA = {
         MEDIA, "tests.test_media",
         "            os.rmdir(src_root)\n",
         "            pass\n"),
+    "a reply to a file whose placing failed still threads": (
+        POLL, "tests.test_media",
+        "                result.published += 1\n"
+        "                if message_id:\n",
+        "                result.published += 1\n"
+        "                if extra.get(\"media_asset_id\"):\n"
+        "                    media_store.promote(state, item[\"update_id\"], letter_id,\n"
+        "                                        extra[\"media_asset_id\"])\n"
+        "                if message_id:\n"),
+    "names from outside reach the screen without control characters": (
+        WIZARD, "tests.test_setup",
+        '    return "".join(c if c.isprintable() else "?" for c in line)\n',
+        "    return line\n"),
 }
 
 MUTATIONS = {
