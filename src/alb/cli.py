@@ -392,8 +392,12 @@ def main(argv=None):
                   "two pollers on one token is a conflict, not a backup.")
             return 2
         if v.action == "investigate":
-            print("action: investigate. Absence is not death - this bridge may "
-                  "never have run here.")
+            if v.state == "yielded":
+                # It wrote its own stand-down, so it certainly ran here.
+                print("action: investigate.")
+            else:
+                print("action: investigate. Absence is not death - this "
+                      "bridge may never have run here.")
             return 3
         print("action: none")
         return 0
@@ -416,10 +420,13 @@ def main(argv=None):
         except (OSError, ValueError):
             beat = {}
         running = beat.get("version") if isinstance(beat, dict) else None
-        where = f" (running {running} from {beat.get('python')})" if running else ""
+        ran = "last ran" if bridge.state == "stopped" else "running"
+        where = f" ({ran} {running} from {beat.get('python')})" if running else ""
         print(f"bridge : {bridge.state} - {bridge.reason}{where}")
         if running and running != _version():
-            print(f"note   : this alb is {_version()}; the running bridge is {running}")
+            which = ("the stopped bridge was" if bridge.state == "stopped"
+                     else "the running bridge is")
+            print(f"note   : this alb is {_version()}; {which} {running}")
         # The canary is the only evidence the OUTBOUND path is alive, and its
         # last run is already a file. Without this line, --status answers
         # "should I worry" for inbound and the ring but not for sending.

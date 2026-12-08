@@ -107,6 +107,12 @@ def promote(state, update_id, letter_id, asset_id=None):
         durable.fsync_dir(dest)
         durable.fsync_dir(dest.parent)
         _mark_ready(placed)
+        # The emptied staging/<update>/ folder. rmdir removes it only when
+        # empty, so a copy still staged there is never touched.
+        try:
+            os.rmdir(src_root)
+        except OSError:
+            pass
         return
     if dest.is_dir():
         raise MediaError("asset missing")

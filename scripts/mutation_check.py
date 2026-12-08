@@ -1893,6 +1893,30 @@ EXTRA = {
         TG, "tests.test_telegram_adapter",
         'data = self._download(file_id, "photo", media_inspect.MAX_BYTES,',
         'data = self._download(file_id, "photo", media_inspect.MAX_DOCUMENT_BYTES,'),
+    "a stopped bridge is not reported ok": (
+        ROOT / "src" / "alb" / "watchdog" / "health.py", "tests.test_watchdog",
+        '    if data.get("state") == "yielded":\n',
+        '    if False:\n'),
+    "a requested stop is not called a token conflict": (
+        ROOT / "src" / "alb" / "watchdog" / "health.py", "tests.test_wake_check",
+        '        if data.get("reason") == "requested":\n'
+        '            return Verdict(state, "investigate",\n',
+        '        if False:\n'
+        '            return Verdict(state, "investigate",\n'),
+    "a stopped bridge is not called running": (
+        CLI, "tests.test_check_command",
+        '        ran = "last ran" if bridge.state == "stopped" else "running"\n',
+        '        ran = "running"\n'),
+    "a bridge that stood down is not said to have never run": (
+        CLI, "tests.test_check_command",
+        '            if v.state == "yielded":\n'
+        '                # It wrote its own stand-down',
+        '            if False:\n'
+        '                # It wrote its own stand-down'),
+    "a placed file leaves no empty staging folder": (
+        MEDIA, "tests.test_media",
+        "            os.rmdir(src_root)\n",
+        "            pass\n"),
 }
 
 MUTATIONS = {

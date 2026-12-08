@@ -45,6 +45,31 @@ class FreshnessIsLiveness(unittest.TestCase):
         self._write(600)
         self.assertIn("stale", health.status(self.path, max_age=60).reason.lower())
 
+    def _stood_down(self, age_seconds, reason):
+        self.path.write_text(json.dumps({
+            "heartbeat": health.now() - age_seconds, "state": "yielded",
+            "reason": reason}), encoding="utf-8")
+
+    def test_a_bridge_stopped_on_request_is_not_ok(self):
+        """Seen on the run 3 test (7 Dec): straight after alb --stop, status
+        said "bridge : ok", because the stand-down record is fresh. The
+        last thing the bridge wrote was that it stopped."""
+        self._stood_down(2, "requested")
+        got = health.status(self.path, max_age=60)
+        self.assertEqual(got.state, "stopped")
+        self.assertIn("asked to stop", got.reason)
+
+    def test_a_bridge_that_yielded_its_token_is_not_ok(self):
+        self._stood_down(2, "conflict")
+        got = health.status(self.path, max_age=60)
+        self.assertEqual(got.state, "stopped")
+        self.assertIn("another bridge", got.reason)
+
+    def test_an_old_stop_is_still_a_stop_not_a_hang(self):
+        """A stopped bridge stays quiet by design; 'stale' would read as hung."""
+        self._stood_down(600, "requested")
+        self.assertEqual(health.status(self.path, max_age=60).state, "stopped")
+
 
 class WatchdogCannotRestartAnything(unittest.TestCase):
     """Supervision belongs to the service manager. Conflating them gives the

@@ -39,6 +39,13 @@ def status(path, max_age):
         # monitoring. Report the uncertainty instead.
         return Status("unknown", "health file missing or unreadable")
 
+    # A stand-down is the bridge's last word, however fresh: it has exited.
+    if data.get("state") == "yielded":
+        if data.get("reason") == "requested":
+            return Status("stopped", "it was asked to stop and stood down")
+        return Status("stopped", "it stood down because another bridge "
+                                 "is using the same token")
+
     age = now() - heartbeat
     if age > max_age:
         return Status("stale", f"heartbeat is stale: {int(age)}s old, limit {max_age}s")
@@ -133,6 +140,11 @@ def verdict(path):
 
     allowance = ALLOWANCE.get(state, DEFAULT_ALLOWANCE)
     if allowance is None:
+        if data.get("reason") == "requested":
+            return Verdict(state, "investigate",
+                           "the bridge was asked to stop and stood down. "
+                           "Leave it stopped unless the person wants it "
+                           "running again")
         return Verdict(state, "investigate",
                        "the bridge yielded a contested token and stood down. "
                        "Restarting it would fight for a token it refused to "

@@ -814,6 +814,14 @@ class InboundDocument(unittest.TestCase):
         self.assertNotIn("not carried", blob)
         self.assertEqual(platform.staged, 1)
 
+    def test_nothing_is_left_behind_in_staging_once_placed(self):
+        """Run 3 test, 7 Dec: every photo or file left an empty
+        staging/<update>/ folder behind, one per message, forever."""
+        platform = DocPlatform([doc_update(1, "111")], data=PDF_SMALL)
+        self._letter(platform)
+        staging = self.state / "media" / "staging"
+        self.assertEqual(list(staging.iterdir()) if staging.exists() else [], [])
+
     def test_a_file_named_pdf_that_is_not_a_pdf_is_not_carried(self):
         platform = DocPlatform([doc_update(1, "111", name="invoice.pdf")],
                                data=b"MZ\x90\x00\x03\x00\x00\x00" + b"\x00" * 64)

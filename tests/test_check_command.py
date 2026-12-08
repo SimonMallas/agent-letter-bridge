@@ -170,6 +170,42 @@ class StatusCountsASentReplyAsSendEvidence(unittest.TestCase):
         self.assertIn("the send path is unproven", self.status())
 
 
+class StatusAfterAStop(unittest.TestCase):
+    """Straight after alb --stop, status said "bridge : ok ... (running
+    0.7.5 ...)" and exited 0 (run 3 test, 7 Dec). The bridge had stopped."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        (self.root / "state").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_stopped_bridge_is_reported_stopped_and_exits_nonzero(self):
+        (self.root / "state" / "health.json").write_text(json.dumps(
+            {"heartbeat": time.time(), "state": "yielded",
+             "reason": "requested", "version": "9.9.9",
+             "python": "/opt/venv-9/bin/python"}), encoding="utf-8")
+        got = subprocess.run([*ALB, "--status", "--root", str(self.root)],
+                             capture_output=True, text=True)
+        self.assertIn("bridge : stopped - ", got.stdout)
+        self.assertNotIn("running 9.9.9", got.stdout)
+        self.assertIn("last ran 9.9.9 from /opt/venv-9/bin/python", got.stdout)
+        self.assertEqual(got.returncode, 1)
+
+    def test_the_wake_check_does_not_say_it_may_never_have_run(self):
+        """A bridge that wrote its own stand-down certainly ran here."""
+        (self.root / "state" / "health.json").write_text(json.dumps(
+            {"heartbeat": time.time(), "state": "yielded",
+             "reason": "requested"}), encoding="utf-8")
+        got = subprocess.run([*ALB, "--check", "--root", str(self.root)],
+                             capture_output=True, text=True)
+        self.assertEqual(got.returncode, 3)
+        self.assertIn("asked to stop", got.stdout)
+        self.assertNotIn("may never have run here", got.stdout)
+
+
 class StatusNamesTheRunningBridge(unittest.TestCase):
     """An agent upgraded its bridge in a new venv (26 Oct). The alb on PATH was
     another install, an older version, so "installed" and "running" could not

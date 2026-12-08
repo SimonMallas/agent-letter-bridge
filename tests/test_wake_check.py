@@ -146,6 +146,16 @@ class TheVerdictKnowsWhatItDoesNotKnow(unittest.TestCase):
         self.assertEqual(v.action, "investigate")
         self.assertNotEqual(v.action, "restart")
 
+    def test_a_requested_stop_is_not_called_a_token_conflict(self):
+        """After alb --stop the wake check said the bridge 'yielded a
+        contested token' and told the agent to find the other consumer
+        (run 3 test, 7 Dec). Nobody else had the token: somebody asked."""
+        self.write(heartbeat=time.time(), state="yielded", reason="requested")
+        v = health.verdict(self.path)
+        self.assertEqual(v.action, "investigate")
+        self.assertIn("asked to stop", v.reason)
+        self.assertNotIn("contested", v.reason)
+
 
 class ANonFiniteHeartbeatIsReadNotFatal(unittest.TestCase):
     """Kimi's block. JSON admits NaN and Infinity by default, float() passes
